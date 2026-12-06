@@ -245,15 +245,17 @@ class PreviewPlayer(private val context: Context) {
         previewAudioPlayer = player
         previewAudioJob?.cancel()
         previewAudioJob = voiceScope.launch {
+            var hasPlayed = false
             while (true) {
                 val current = previewAudioPlayer ?: break
                 val playhead = clip.trimStartMs + current.currentPosition
                 current.volume = audioGain(clip, clip.timelineStartMs + (playhead - clip.trimStartMs))
-                // Keep following the envelope while the player buffers. Once it is ready but paused,
-                // stop the loop; stopAudioPreview cancels it for a deliberate close.
+                if (current.isPlaying) hasPlayed = true
+                // Keep following the envelope while the player buffers. Only stop once it has really
+                // played and is now paused; stopAudioPreview cancels the job for a deliberate close.
                 val state = current.playbackState
                 if (state == Player.STATE_ENDED) break
-                if (!current.isPlaying && (state == Player.STATE_READY || state == Player.STATE_IDLE)) break
+                if (hasPlayed && !current.isPlaying && state == Player.STATE_READY) break
                 delay(40)
             }
         }
