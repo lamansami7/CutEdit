@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cutedit.app.core.common.formatTimecode
+import com.cutedit.app.core.designsystem.AudioLaneAccent
 import com.cutedit.app.core.designsystem.ChipPill
 import com.cutedit.app.core.designsystem.CutEditTextField
 import com.cutedit.app.core.designsystem.CutIcons
@@ -54,7 +55,6 @@ import com.cutedit.app.core.designsystem.Danger
 import com.cutedit.app.core.designsystem.Hairline
 import com.cutedit.app.core.designsystem.IconAction
 import com.cutedit.app.core.designsystem.Ink
-import com.cutedit.app.core.designsystem.Mint
 import com.cutedit.app.core.designsystem.PrimaryButton
 import com.cutedit.app.core.designsystem.SecondaryButton
 import com.cutedit.app.core.designsystem.SegmentedRows
@@ -64,9 +64,9 @@ import com.cutedit.app.core.designsystem.SurfaceThree
 import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
+import com.cutedit.app.core.designsystem.TextLaneAccent
 import com.cutedit.app.core.designsystem.TextTertiary
 import com.cutedit.app.core.designsystem.ValueSlider
-import com.cutedit.app.core.designsystem.Violet
 import com.cutedit.app.domain.model.AudioClip
 import java.util.Locale
 import com.cutedit.app.domain.model.FilterPreset
@@ -84,19 +84,19 @@ import kotlin.math.roundToLong
 private val TextColors = listOf(
     0xFFFFFFFF.toInt(),
     0xFF000000.toInt(),
-    0xFFFF7A45.toInt(),
-    0xFF63E6BE.toInt(),
+    0xFF06DFF6.toInt(),
     0xFFFFC857.toInt(),
     0xFF9C8CFF.toInt(),
     0xFF6EC6FF.toInt(),
-    0xFFFF5C6C.toInt(),
+    0xFF5CE1C1.toInt(),
+    0xFFFF5468.toInt(),
 )
 
 private val TextBackgroundColors = listOf(
     0xCC000000.toInt(),
     0xE6FFFFFF.toInt(),
-    0xCCFF7A45.toInt(),
-    0xCC1D1D27.toInt(),
+    0xCC06DFF6.toInt(),
+    0xCC1B1B21.toInt(),
 )
 
 @Composable
@@ -111,7 +111,7 @@ fun EditorToolPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(SurfaceOne)
+            .background(SurfaceTwo)
             .verticalScroll(rememberScrollState())
             .padding(bottom = 22.dp),
     ) {
@@ -158,7 +158,7 @@ private fun PanelHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -179,8 +179,8 @@ private fun PanelHeader(
             icon = Icons.Filled.Close,
             contentDescription = "Close panel",
             onClick = onClose,
-            container = SurfaceTwo,
             size = 34,
+            tint = TextSecondary,
         )
     }
 }
@@ -747,7 +747,7 @@ private fun AudioLayerRow(audio: AudioClip, onSelect: () -> Unit, onDelete: () -
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(CutIcons.GraphicEq, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
+        Icon(CutIcons.GraphicEq, contentDescription = null, tint = AudioLaneAccent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text("Audio clip", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
@@ -779,7 +779,7 @@ private fun TextLayerRow(overlay: TextOverlay, selected: Boolean, onClick: () ->
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(CutIcons.Text, contentDescription = null, tint = Violet, modifier = Modifier.size(18.dp))
+        Icon(CutIcons.Text, contentDescription = null, tint = TextLaneAccent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -852,10 +852,10 @@ private fun PanelAction(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
-            .background(SurfaceTwo)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceThree)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 9.dp),
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -864,7 +864,7 @@ private fun PanelAction(
             contentDescription = null,
             tint = if (enabled) tint else TextTertiary,
             modifier = Modifier
-                .size(18.dp)
+                .size(17.dp)
                 .then(
                     if (rotateIcon != 0f) {
                         Modifier.graphicsLayer { rotationZ = rotateIcon }
@@ -952,7 +952,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(SurfaceTwo)
+            .background(SurfaceThree)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -979,13 +979,15 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 private fun SectionTitle(title: String, trailing: String? = null) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = TextPrimary,
+            text = title.uppercase(Locale.US),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.7.sp,
             modifier = Modifier.weight(1f),
         )
         if (trailing != null) {
-            Text(trailing, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+            Text(trailing, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         }
     }
 }
@@ -999,7 +1001,7 @@ private fun InfoNote(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(SurfaceTwo)
+            .background(SurfaceThree)
             .padding(12.dp),
     )
 }
@@ -1010,7 +1012,7 @@ private fun EmptyPanel(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceTwo)
+            .background(SurfaceThree)
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),

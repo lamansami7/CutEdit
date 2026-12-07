@@ -113,8 +113,9 @@ fun PreviewPane(
             modifier = Modifier
                 .width(previewWidth)
                 .height(previewHeight)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black),
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.Black)
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -195,10 +196,10 @@ fun PreviewPane(
             if (!state.isPlaying) {
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(58.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                         .clickable(onClick = onTogglePlayback),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -206,7 +207,7 @@ fun PreviewPane(
                         Icons.Filled.PlayArrow,
                         contentDescription = "Play",
                         tint = TextPrimary,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                     )
                 }
             }
@@ -255,11 +256,11 @@ private fun PreviewBadge(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
-        color = TextPrimary,
+        color = TextPrimary.copy(alpha = 0.92f),
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.Black.copy(alpha = 0.55f))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color.Black.copy(alpha = 0.5f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 

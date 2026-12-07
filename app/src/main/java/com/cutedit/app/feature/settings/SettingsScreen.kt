@@ -1,22 +1,26 @@
 package com.cutedit.app.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -29,20 +33,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cutedit.app.BuildConfig
-import com.cutedit.app.core.designsystem.CutEditCard
+import com.cutedit.app.core.designsystem.CapCutDivider
 import com.cutedit.app.core.designsystem.CutEditTopBar
 import com.cutedit.app.core.designsystem.CutIcons
+import com.cutedit.app.core.designsystem.HairlineSoft
 import com.cutedit.app.core.designsystem.Ink
-import com.cutedit.app.core.designsystem.Mint
 import com.cutedit.app.core.designsystem.SegmentedRows
 import com.cutedit.app.core.designsystem.Signal
+import com.cutedit.app.core.designsystem.SignalSoft
+import com.cutedit.app.core.designsystem.SurfaceOne
 import com.cutedit.app.core.designsystem.SurfaceThree
 import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
 import com.cutedit.app.core.designsystem.TextTertiary
+import com.cutedit.app.core.designsystem.TimecodeTypography
 import com.cutedit.app.domain.model.AppSettings
 import com.cutedit.app.domain.model.ExportResolution
 
@@ -82,7 +90,6 @@ fun SettingsScreen(
         ) {
             CutEditTopBar(
                 title = "Settings",
-                subtitle = "Tune how CutEdit works",
                 onBack = onBack,
             )
             Box(
@@ -96,30 +103,25 @@ fun SettingsScreen(
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .padding(horizontal = 18.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        "EDITOR",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextTertiary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    CutEditCard {
+                    SettingsSectionLabel("Editor")
+                    SettingsGroup {
                         SettingSwitch(
                             title = "Keep screen on",
                             description = "Stops the display from sleeping while the editor is open.",
                             checked = settings.keepScreenOn,
                             onChange = onKeepScreenOn,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        SettingsDivider()
                         SettingSwitch(
                             title = "Auto-save",
                             description = "Saves edits shortly after you make them, and when you leave the editor.",
                             checked = settings.autoSave,
                             onChange = onAutoSave,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        SettingsDivider()
                         SettingSwitch(
                             title = "Timeline badges",
                             description = "Shows speed, mute and transition labels on clips.",
@@ -128,69 +130,64 @@ fun SettingsScreen(
                         )
                     }
 
-                    Text(
-                        "DEFAULT EXPORT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextTertiary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    CutEditCard {
-                        Text(
-                            "Resolution for new projects",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        SegmentedRows(
-                            options = listOf("720p", "1080p"),
-                            selectedIndex = if (settings.defaultResolution == ExportResolution.HD_720) 0 else 1,
-                            onSelect = {
-                                onResolution(
-                                    if (it == 0) ExportResolution.HD_720 else ExportResolution.FULL_HD_1080,
-                                )
-                            },
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            "Frame rate for new projects",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        SegmentedRows(
-                            options = listOf("30 fps", "60 fps"),
-                            selectedIndex = if (settings.defaultFps >= 60) 1 else 0,
-                            onSelect = { onFps(if (it == 0) 30 else 60) },
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "You can still change both settings per project before exporting.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextTertiary,
-                        )
+                    Spacer(Modifier.height(6.dp))
+                    SettingsSectionLabel("Default export")
+                    SettingsGroup {
+                        Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                            Text(
+                                "Resolution",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            SegmentedRows(
+                                options = listOf("720p", "1080p"),
+                                selectedIndex = if (settings.defaultResolution == ExportResolution.HD_720) 0 else 1,
+                                onSelect = {
+                                    onResolution(
+                                        if (it == 0) ExportResolution.HD_720 else ExportResolution.FULL_HD_1080,
+                                    )
+                                },
+                            )
+                        }
+                        SettingsDivider()
+                        Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                            Text(
+                                "Frame rate",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            SegmentedRows(
+                                options = listOf("30 fps", "60 fps"),
+                                selectedIndex = if (settings.defaultFps >= 60) 1 else 0,
+                                onSelect = { onFps(if (it == 0) 30 else 60) },
+                            )
+                        }
                     }
-
                     Text(
-                        "ABOUT",
+                        "New projects start with these export settings. You can still change them per project before exporting.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextTertiary,
-                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
                     )
-                    CutEditCard {
+
+                    Spacer(Modifier.height(6.dp))
+                    SettingsSectionLabel("About")
+                    SettingsGroup {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .height(42.dp)
-                                    .width(42.dp)
-                                    .clip(CircleShape)
-                                    .background(Signal.copy(alpha = 0.16f)),
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(SignalSoft),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                androidx.compose.material3.Icon(
+                                Icon(
                                     CutIcons.AutoAwesome,
                                     contentDescription = null,
                                     tint = Signal,
-                                    modifier = Modifier.width(22.dp),
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                             Spacer(Modifier.width(12.dp))
@@ -208,15 +205,15 @@ fun SettingsScreen(
                             }
                             Text(
                                 "MP4 · H.264",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Mint,
+                                style = TimecodeTypography.copy(fontSize = 10.sp),
+                                color = TextSecondary,
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(6.dp))
                                     .background(SurfaceTwo)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 7.dp, vertical = 4.dp),
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
+                        SettingsDivider()
                         Text(
                             "Projects and imported media stay on this device. Exports are written to Gallery on Android 10+ " +
                                 "and to app storage on older versions. CutEdit does not upload your media.",
@@ -232,6 +229,37 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = TextTertiary,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.2.sp,
+        modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp),
+    )
+}
+
+/** Grouped settings surface: one card, hairline dividers between rows. */
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceOne)
+            .border(1.dp, HairlineSoft, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun SettingsDivider() {
+    CapCutDivider(Modifier.padding(vertical = 11.dp))
+}
+
+@Composable
 private fun SettingSwitch(
     title: String,
     description: String,
@@ -243,9 +271,20 @@ private fun SettingSwitch(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-            Text(description, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                description,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextTertiary,
+            )
         }
+        Spacer(Modifier.width(12.dp))
         Switch(
             checked = checked,
             onCheckedChange = onChange,
@@ -254,6 +293,7 @@ private fun SettingSwitch(
                 checkedTrackColor = Signal,
                 uncheckedThumbColor = TextTertiary,
                 uncheckedTrackColor = SurfaceThree,
+                uncheckedBorderColor = HairlineSoft,
             ),
         )
     }

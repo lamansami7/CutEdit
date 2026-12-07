@@ -10,7 +10,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,9 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -65,20 +61,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.cutedit.app.core.common.formatTimecode
+import com.cutedit.app.core.designsystem.CapCutDivider
 import com.cutedit.app.core.designsystem.ConfirmDialog
 import com.cutedit.app.core.designsystem.CutEditSnackbarHost
+import com.cutedit.app.core.designsystem.CutEditTopBar
 import com.cutedit.app.core.designsystem.CutIcons
-import com.cutedit.app.core.designsystem.Danger
 import com.cutedit.app.core.designsystem.EmptyState
 import com.cutedit.app.core.designsystem.ErrorBanner
-import com.cutedit.app.core.designsystem.Hairline
 import com.cutedit.app.core.designsystem.HairlineSoft
-import com.cutedit.app.core.designsystem.IconAction
 import com.cutedit.app.core.designsystem.Ink
-import com.cutedit.app.core.designsystem.Mint
 import com.cutedit.app.core.designsystem.PrimaryButton
 import com.cutedit.app.core.designsystem.SecondaryButton
 import com.cutedit.app.core.designsystem.SegmentedRows
@@ -89,9 +85,10 @@ import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
 import com.cutedit.app.core.designsystem.TextTertiary
+import com.cutedit.app.core.designsystem.TimecodeTypography
 import com.cutedit.app.domain.model.ExportQuality
 import com.cutedit.app.domain.model.ExportResolution
-import com.cutedit.app.domain.model.ProjectAspect
+import com.cutedit.app.domain.timeline.TimelineCalculator
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -150,7 +147,11 @@ fun ExportRoute(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            ExportTopBar(onBack = attemptBack)
+            CutEditTopBar(
+                title = "Export",
+                subtitle = "H.264 · AAC · MP4",
+                onBack = attemptBack,
+            )
             val project = state.project
             when {
                 state.isLoading -> Box(
@@ -159,6 +160,7 @@ fun ExportRoute(
                 ) {
                     CircularProgressIndicator(color = Signal, strokeWidth = 3.dp)
                 }
+
                 project == null -> EmptyState(
                     icon = CutIcons.Download,
                     title = "Nothing to export",
@@ -167,43 +169,59 @@ fun ExportRoute(
                     actionLabel = "Go back",
                     onAction = onBack,
                 )
+
                 else -> {
-                    Box(
+                    val durationMs = TimelineCalculator.totalDurationMs(project)
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        Column(
+                        Box(
                             modifier = Modifier
-                                .widthIn(max = 560.dp)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 18.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            ProjectHeader(
-                                projectName = project.name,
-                                aspect = project.aspect,
-                                durationMs = com.cutedit.app.domain.timeline.TimelineCalculator.totalDurationMs(project),
-                                clipCount = project.clips.size,
-                                thumbnailPath = project.thumbnailPath,
-                            )
-                            state.error?.let { message ->
-                                ErrorBanner(message = message, onDismiss = viewModel::dismissError)
-                            }
-                            state.result?.let { result ->
-                                ExportSuccessCard(
-                                    result = result,
-                                    onOpen = { openVideo(context, result.shareUri) { message -> scope.launch { snackbarHostState.showSnackbar(message) } } },
-                                    onShare = { shareVideo(context, result.shareUri) { message -> scope.launch { snackbarHostState.showSnackbar(message) } } },
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = 560.dp)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                ExportSummary(
+                                    projectName = project.name,
+                                    aspectLabel = project.aspect.label,
+                                    durationMs = durationMs,
+                                    clipCount = project.clips.size,
+                                    thumbnailPath = project.thumbnailPath,
                                 )
-                            }
-                            if (state.result == null) {
-                                if (state.isExporting) {
-                                    ExportingCard(state, onCancel = { showCancelDialog = true })
+                                state.error?.let { message ->
+                                    ErrorBanner(message = message, onDismiss = viewModel::dismissError)
+                                }
+                                val result = state.result
+                                if (result != null) {
+                                    ExportSuccessCard(
+                                        result = result,
+                                        onOpen = {
+                                            openVideo(context, result.shareUri) { message ->
+                                                scope.launch { snackbarHostState.showSnackbar(message) }
+                                            }
+                                        },
+                                        onShare = {
+                                            shareVideo(context, result.shareUri) { message ->
+                                                scope.launch { snackbarHostState.showSnackbar(message) }
+                                            }
+                                        },
+                                    )
                                 } else {
-                                    ExportSettingsCard(state, viewModel)
+                                    if (state.isExporting) {
+                                        ExportBackgroundNote(state.status)
+                                    } else {
+                                        ExportOptionsCard(state = state, viewModel = viewModel)
+                                    }
                                     if (state.status == "Export cancelled") {
                                         Text(
                                             "Export cancelled. No file was saved.",
@@ -211,42 +229,23 @@ fun ExportRoute(
                                             color = TextTertiary,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(RoundedCornerShape(11.dp))
                                                 .background(SurfaceTwo)
                                                 .padding(12.dp),
                                         )
                                     }
-                                    PrimaryButton(
-                                        text = "Export video",
-                                        icon = CutIcons.Download,
-                                        enabled = state.canExport,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = requestExport,
-                                    )
                                 }
+                                Spacer(Modifier.height(4.dp))
                             }
-                            Spacer(Modifier.height(12.dp))
                         }
-                    }
-                    if (state.result != null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Ink)
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            SecondaryButton(
-                                text = "Export again",
-                                modifier = Modifier.weight(1f),
-                                onClick = viewModel::exportAgain,
-                            )
-                            PrimaryButton(
-                                text = "Done",
-                                modifier = Modifier.weight(1f),
-                                onClick = onBack,
-                            )
-                        }
+                        ExportBottomBar(
+                            state = state,
+                            estimatedBytes = viewModel.estimateBytes(),
+                            onExport = requestExport,
+                            onCancelExport = { showCancelDialog = true },
+                            onBack = onBack,
+                            onExportAgain = viewModel::exportAgain,
+                        )
                     }
                 }
             }
@@ -268,38 +267,15 @@ fun ExportRoute(
     }
 }
 
+/**
+ * Project summary: a 16:9 still, the project name, and the three facts that
+ * matter before rendering. Deliberately compact so the settings stay above the
+ * fold on small phones.
+ */
 @Composable
-private fun ExportTopBar(onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .height(52.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconAction(
-            icon = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back",
-            onClick = onBack,
-            container = SurfaceTwo,
-            size = 38,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("Export", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-            Text(
-                "H.264 · AAC · MP4",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextTertiary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProjectHeader(
+private fun ExportSummary(
     projectName: String,
-    aspect: ProjectAspect,
+    aspectLabel: String,
     durationMs: Long,
     clipCount: Int,
     thumbnailPath: String?,
@@ -307,21 +283,17 @@ private fun ProjectHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(SurfaceOne)
-            .border(1.dp, HairlineSoft, RoundedCornerShape(18.dp))
+            .border(1.dp, HairlineSoft, RoundedCornerShape(16.dp))
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 104.dp, height = 68.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(SurfaceThree, SurfaceTwo),
-                    ),
-                ),
+                .size(width = 96.dp, height = 60.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.linearGradient(listOf(SurfaceThree, SurfaceTwo))),
             contentAlignment = Alignment.Center,
         ) {
             if (thumbnailPath != null) {
@@ -336,34 +308,38 @@ private fun ProjectHeader(
                     CutIcons.Movie,
                     contentDescription = null,
                     tint = TextTertiary,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                projectName,
+                text = projectName,
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(5.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetaPill(aspect.label)
-                MetaPill(formatTimecode(durationMs))
-                MetaPill("$clipCount ${if (clipCount == 1) "clip" else "clips"}")
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetaPill(aspectLabel, mono = false)
+                MetaPill(formatTimecode(durationMs), mono = true)
+                MetaPill("$clipCount ${if (clipCount == 1) "clip" else "clips"}", mono = false)
             }
         }
     }
 }
 
 @Composable
-private fun MetaPill(text: String) {
+private fun MetaPill(text: String, mono: Boolean) {
     Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
+        text = text,
+        style = if (mono) {
+            TimecodeTypography.copy(fontSize = 10.sp, lineHeight = 13.sp)
+        } else {
+            MaterialTheme.typography.labelSmall
+        },
         color = TextSecondary,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
@@ -373,124 +349,239 @@ private fun MetaPill(text: String) {
 }
 
 @Composable
-private fun ExportSettingsCard(state: ExportUiState, viewModel: ExportViewModel) {
+private fun ExportOptionsCard(state: ExportUiState, viewModel: ExportViewModel) {
     val project = state.project ?: return
     val settings = state.settings
     val (width, height) = settings.outputSize(project.aspect)
+    Column {
+        Text(
+            "EXPORT SETTINGS",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.1.sp,
+            modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceOne)
+                .border(1.dp, HairlineSoft, RoundedCornerShape(16.dp))
+                .padding(14.dp),
+        ) {
+            OptionRow(label = "Resolution") {
+                SegmentedRows(
+                    options = listOf("720p", "1080p"),
+                    selectedIndex = if (settings.resolution == ExportResolution.HD_720) 0 else 1,
+                    onSelect = {
+                        viewModel.setResolution(
+                            if (it == 0) ExportResolution.HD_720 else ExportResolution.FULL_HD_1080,
+                        )
+                    },
+                )
+            }
+            CapCutDivider(Modifier.padding(vertical = 13.dp))
+            OptionRow(label = "Frame rate") {
+                SegmentedRows(
+                    options = listOf("30 fps", "60 fps"),
+                    selectedIndex = if (settings.fps >= 60) 1 else 0,
+                    onSelect = { viewModel.setFps(if (it == 0) 30 else 60) },
+                )
+            }
+            CapCutDivider(Modifier.padding(vertical = 13.dp))
+            OptionRow(label = "Quality") {
+                SegmentedRows(
+                    options = ExportQuality.entries.map { it.label },
+                    selectedIndex = ExportQuality.entries.indexOf(settings.quality),
+                    onSelect = { viewModel.setQuality(ExportQuality.entries[it]) },
+                )
+            }
+            CapCutDivider(Modifier.padding(vertical = 13.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "$width × $height",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "H.264 video · AAC audio · ${settings.fps} fps",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextTertiary,
+                    )
+                }
+                Text(
+                    "~${formatBytes(viewModel.estimateBytes())}",
+                    style = TimecodeTypography.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                    color = Signal,
+                )
+            }
+        }
+        Text(
+            "Size is an estimate. Video is encoded on this device and stays private; " +
+                "keep CutEdit in your recent apps until the export finishes.",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary,
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun OptionRow(label: String, control: @Composable () -> Unit) {
+    Column {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextSecondary,
+        )
+        Spacer(Modifier.height(8.dp))
+        control()
+    }
+}
+
+@Composable
+private fun ExportBackgroundNote(status: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(SurfaceOne)
-            .border(1.dp, HairlineSoft, RoundedCornerShape(18.dp))
+            .border(1.dp, HairlineSoft, RoundedCornerShape(16.dp))
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Resolution", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-        SegmentedRows(
-            options = listOf("720p", "1080p"),
-            selectedIndex = if (settings.resolution == ExportResolution.HD_720) 0 else 1,
-            onSelect = {
-                viewModel.setResolution(if (it == 0) ExportResolution.HD_720 else ExportResolution.FULL_HD_1080)
-            },
-        )
-        Text("Frame rate", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-        SegmentedRows(
-            options = listOf("30 fps", "60 fps"),
-            selectedIndex = if (settings.fps >= 60) 1 else 0,
-            onSelect = { viewModel.setFps(if (it == 0) 30 else 60) },
-        )
-        if (settings.fps >= 60) {
-            Text(
-                "60 fps is used when the source clips and device encoder support it.",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextTertiary,
-            )
-        }
-        Text("Quality", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-        SegmentedRows(
-            options = listOf("Standard", "High", "Maximum"),
-            selectedIndex = ExportQuality.entries.indexOf(settings.quality),
-            onSelect = { viewModel.setQuality(ExportQuality.entries[it]) },
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceTwo)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "$width × $height · ${settings.fps} fps",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
-                )
-                Text(
-                    "H.264 video + AAC audio",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextTertiary,
-                )
-            }
-            Text(
-                "~${formatBytes(viewModel.estimateBytes())}",
-                style = MaterialTheme.typography.labelMedium,
-                color = Mint,
-            )
-        }
         Text(
-            "The final size can differ from this estimate. Export keeps running in the background; keep CutEdit in your recent apps until it finishes.",
+            "Rendering on this device",
+            style = MaterialTheme.typography.titleSmall,
+            color = TextPrimary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            status.ifBlank { "Preparing export…" },
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Keep CutEdit open in your recent apps. Leaving the app can stop the encoder.",
             style = MaterialTheme.typography.labelSmall,
             color = TextTertiary,
         )
     }
 }
 
+/**
+ * Bottom action dock. Exactly one cyan action is ever visible: the export pill
+ * before a render, replaced in place by the progress block while rendering.
+ * After a successful render the card above owns the cyan share button, so this
+ * dock only offers quiet follow-ups.
+ */
 @Composable
-private fun ExportingCard(state: ExportUiState, onCancel: () -> Unit) {
-    val animatedProgress by animateFloatAsState(
-        targetValue = state.progress,
-        label = "exportProgress",
-    )
+private fun ExportBottomBar(
+    state: ExportUiState,
+    estimatedBytes: Long,
+    onExport: () -> Unit,
+    onCancelExport: () -> Unit,
+    onBack: () -> Unit,
+    onExportAgain: () -> Unit,
+) {
+    val animatedProgress by animateFloatAsState(targetValue = state.progress, label = "exportProgress")
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(SurfaceOne)
-            .border(1.dp, Signal.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(Ink)
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
-        Text(
-            "${(animatedProgress * 100).toInt()}%",
-            style = MaterialTheme.typography.displaySmall,
-            color = Signal,
-            fontWeight = FontWeight.Bold,
-        )
-        LinearProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = Signal,
-            trackColor = SurfaceThree,
-        )
-        Text(
-            state.status.ifBlank { "Preparing export…" },
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
-            textAlign = TextAlign.Center,
-        )
-        SecondaryButton(
-            text = "Cancel export",
-            icon = Icons.Filled.Close,
-            contentColor = Danger,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onCancel,
-        )
+        when {
+            state.result != null -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(
+                    text = "Export again",
+                    modifier = Modifier.weight(1f),
+                    onClick = onExportAgain,
+                )
+                SecondaryButton(
+                    text = "Done",
+                    modifier = Modifier.weight(1f),
+                    onClick = onBack,
+                )
+            }
+
+            state.isExporting -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "EXPORTING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextTertiary,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.2.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "${(animatedProgress * 100).toInt()}%",
+                            style = TimecodeTypography.copy(
+                                fontSize = 26.sp,
+                                lineHeight = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = TextPrimary,
+                        )
+                    }
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onCancelExport)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = Signal,
+                    trackColor = SurfaceThree,
+                )
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    state.status.ifBlank { "Preparing export…" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            else -> {
+                val settings = state.settings
+                if (state.canExport) {
+                    Text(
+                        "${settings.resolution.label} · ${settings.fps} fps · ~${formatBytes(estimatedBytes)}",
+                        style = TimecodeTypography.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                        color = TextTertiary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    )
+                }
+                PrimaryButton(
+                    text = "Export video",
+                    icon = CutIcons.Download,
+                    enabled = state.canExport,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onExport,
+                )
+            }
+        }
     }
 }
 
@@ -503,25 +594,29 @@ private fun ExportSuccessCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(SurfaceOne)
-            .border(1.dp, Mint.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .border(1.dp, HairlineSoft, RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(Mint.copy(alpha = 0.16f)),
+                    .background(Signal),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Mint, modifier = Modifier.size(24.dp))
+                Icon(Icons.Filled.Check, contentDescription = null, tint = Ink, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Export complete", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Text(
+                    "Exported",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                )
                 Text(
                     if (result.addedToGallery) "Saved to Gallery › Movies › CutEdit" else "Saved in CutEdit's app storage",
                     style = MaterialTheme.typography.labelSmall,
@@ -532,14 +627,14 @@ private fun ExportSuccessCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(11.dp))
                 .background(SurfaceTwo)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MetaPill(formatTimecode(result.durationMs))
-            MetaPill(formatBytes(result.sizeBytes))
-            MetaPill(result.displayName.substringAfterLast('.', "mp4").uppercase(Locale.US))
+            MetaPill(formatTimecode(result.durationMs), mono = true)
+            MetaPill(formatBytes(result.sizeBytes), mono = true)
+            MetaPill(result.displayName.substringAfterLast('.', "mp4").uppercase(Locale.US), mono = false)
         }
         Text(
             result.displayName,

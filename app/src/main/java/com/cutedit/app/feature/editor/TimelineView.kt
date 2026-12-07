@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,9 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,22 +57,22 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.cutedit.app.core.common.formatTimecode
 import com.cutedit.app.core.designsystem.AudioClipColor
+import com.cutedit.app.core.designsystem.AudioLaneAccent
 import com.cutedit.app.core.designsystem.CutIcons
 import com.cutedit.app.core.designsystem.Hairline
 import com.cutedit.app.core.designsystem.HairlineSoft
 import com.cutedit.app.core.designsystem.IconAction
-import com.cutedit.app.core.designsystem.Mint
 import com.cutedit.app.core.designsystem.Signal
-import com.cutedit.app.core.designsystem.SurfaceOne
-import com.cutedit.app.core.designsystem.SurfaceThree
 import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextClipColor
+import com.cutedit.app.core.designsystem.TextLaneAccent
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
 import com.cutedit.app.core.designsystem.TextTertiary
+import com.cutedit.app.core.designsystem.TimecodeTypography
 import com.cutedit.app.core.designsystem.TimelineBackground
 import com.cutedit.app.core.designsystem.VideoClipColor
-import com.cutedit.app.core.designsystem.Violet
+import com.cutedit.app.core.designsystem.VideoLaneAccent
 import com.cutedit.app.domain.model.AudioClip
 import com.cutedit.app.domain.model.MediaKind
 import com.cutedit.app.domain.model.Project
@@ -82,7 +82,6 @@ import com.cutedit.app.domain.timeline.ClipPlacement
 import com.cutedit.app.domain.timeline.TimelineCalculator
 import java.io.File
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -110,6 +109,7 @@ fun TimelineSection(
     onMoveText: (String, Long, Long) -> Unit,
     onOpenText: () -> Unit,
     onOpenAudio: () -> Unit,
+    onAddMedia: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val project = state.project ?: return
@@ -117,9 +117,9 @@ fun TimelineSection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(SurfaceOne)
-            .border(1.dp, HairlineSoft, RoundedCornerShape(18.dp)),
+            .clip(RoundedCornerShape(14.dp))
+            .background(TimelineBackground)
+            .border(1.dp, HairlineSoft, RoundedCornerShape(14.dp)),
     ) {
         TimelineHeader(
             durationMs = duration,
@@ -141,8 +141,11 @@ fun TimelineSection(
                 val pxPerSecond = with(density) { (BASE_DP_PER_SECOND * zoom).dp.toPx() }
                 val pxPerMs = pxPerSecond / 1000f
                 val startPadPx = with(density) { StartPadding.toPx() }
+                // Extra room at the end of the track for the add-media tile that
+                // CapCut keeps after the last clip.
+                val trailingRoomPx = with(density) { 56.dp.toPx() }
                 val contentWidthPx = maxOf(
-                    startPadPx * 2 + duration * pxPerMs,
+                    startPadPx * 2 + duration * pxPerMs + trailingRoomPx,
                     with(density) { viewportWidth.toPx() },
                 )
                 val contentWidth = with(density) { contentWidthPx.toDp() }
@@ -192,6 +195,7 @@ fun TimelineSection(
                                     onSelectClip = onSelectClip,
                                     onTrim = onTrim,
                                     onReorderClip = onReorderClip,
+                                    onAddMedia = onAddMedia,
                                 )
                             }
                             Spacer(Modifier.height(LaneGap))
@@ -237,32 +241,38 @@ private fun TimelineHeader(
     onOpenAudio: () -> Unit,
     hasClips: Boolean,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(38.dp)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(36.dp)
+            .padding(start = 10.dp, end = 6.dp),
     ) {
-        Text(
-            "TIMELINE",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextTertiary,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            formatTimecode(durationMs),
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-        )
-        Spacer(Modifier.weight(1f))
+        // The label is decoration. Drop it on narrow landscape columns so the
+        // zoom controls never clip at large font scales.
+        val showLabel = maxWidth >= 330.dp
+        Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (showLabel) {
+                Text(
+                    "TIMELINE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextTertiary,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp,
+                )
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                formatTimecode(durationMs),
+                style = TimecodeTypography,
+                color = TextSecondary,
+            )
+            Spacer(Modifier.weight(1f))
         IconAction(
             icon = CutIcons.Text,
             contentDescription = "Add text",
             onClick = onOpenText,
             enabled = hasClips,
-            size = 30,
+            size = 34,
             container = Color.Transparent,
             tint = TextSecondary,
         )
@@ -271,7 +281,7 @@ private fun TimelineHeader(
             contentDescription = "Add music",
             onClick = onOpenAudio,
             enabled = hasClips,
-            size = 30,
+            size = 34,
             container = Color.Transparent,
             tint = TextSecondary,
         )
@@ -280,7 +290,7 @@ private fun TimelineHeader(
             contentDescription = "Zoom out",
             onClick = { onZoomChange((zoom - 0.25f).coerceAtLeast(0.35f)) },
             enabled = zoom > 0.36f,
-            size = 30,
+            size = 34,
             container = Color.Transparent,
             tint = TextSecondary,
         )
@@ -289,10 +299,11 @@ private fun TimelineHeader(
             contentDescription = "Zoom in",
             onClick = { onZoomChange((zoom + 0.25f).coerceAtMost(4f)) },
             enabled = zoom < 3.99f,
-            size = 30,
+            size = 34,
             container = Color.Transparent,
             tint = TextSecondary,
         )
+        }
     }
 }
 
@@ -301,14 +312,14 @@ private fun LaneLabels() {
     Column(
         modifier = Modifier
             .width(30.dp)
-            .background(SurfaceOne),
+            .background(TimelineBackground),
     ) {
         Spacer(Modifier.height(RulerHeight))
-        LaneGlyph(CutIcons.Movie, VideoLaneHeight, Signal)
+        LaneGlyph(CutIcons.Movie, VideoLaneHeight, VideoLaneAccent)
         Spacer(Modifier.height(LaneGap))
-        LaneGlyph(CutIcons.GraphicEq, AudioLaneHeight, Mint)
+        LaneGlyph(CutIcons.GraphicEq, AudioLaneHeight, AudioLaneAccent)
         Spacer(Modifier.height(LaneGap))
-        LaneGlyph(CutIcons.Text, TextLaneHeight, Violet)
+        LaneGlyph(CutIcons.Text, TextLaneHeight, TextLaneAccent)
         Spacer(Modifier.height(6.dp))
     }
 }
@@ -414,6 +425,7 @@ private fun VideoLane(
     onSelectClip: (String) -> Unit,
     onTrim: (String, Long, Long) -> Unit,
     onReorderClip: (String, Int) -> Unit,
+    onAddMedia: () -> Unit,
 ) {
     if (project.clips.isEmpty()) {
         LaneHint("Add a video or photo to start")
@@ -443,6 +455,30 @@ private fun VideoLane(
                     .fillMaxHeight(),
             )
         }
+        AddClipTile(onClick = onAddMedia)
+    }
+}
+
+/** The trailing add-clip tile CapCut keeps at the end of the main track. */
+@Composable
+private fun AddClipTile(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .width(34.dp)
+            .fillMaxHeight()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(SurfaceTwo)
+            .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Add,
+            contentDescription = "Add media",
+            tint = TextSecondary,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -471,12 +507,12 @@ private fun ClipBlock(
         modifier = modifier
             .padding(1.dp)
             .graphicsLayer { translationX = dragOffset }
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(VideoClipColor)
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) Signal else Hairline,
-                shape = RoundedCornerShape(7.dp),
+                shape = RoundedCornerShape(6.dp),
             )
             .draggable(
                 state = rememberDraggableState { delta -> dragOffset += delta },
@@ -499,7 +535,7 @@ private fun ClipBlock(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                alpha = 0.72f,
+                alpha = 0.85f,
             )
         }
         Box(
@@ -534,11 +570,14 @@ private fun ClipBlock(
             if (widthDp > 36.dp) {
                 Text(
                     text = formatTimecode(clip.durationMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextPrimary.copy(alpha = 0.9f),
+                    style = TimecodeTypography.copy(fontSize = 9.sp, lineHeight = 11.sp),
+                    color = TextPrimary,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 5.dp, vertical = 3.dp),
+                        .padding(start = 4.dp, bottom = 3.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
                 )
             }
             if (showBadges && widthDp > 74.dp) {
@@ -550,7 +589,7 @@ private fun ClipBlock(
                 ) {
                     if (clip.speed != 1f) Badge("${trimSpeed(clip.speed)}×", Signal)
                     if (clip.isMuted || clip.volume == 0f) Badge("MUTE", TextSecondary)
-                    if (clip.transition.isActive) Badge(clip.transition.type.label.take(4), Violet)
+                    if (clip.transition.isActive) Badge(clip.transition.type.label.take(4), Signal)
                 }
             }
         }
@@ -674,7 +713,7 @@ private fun AudioBlock(
             .graphicsLayer { translationX = dragOffset }
             .clip(RoundedCornerShape(6.dp))
             .background(AudioClipColor)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Mint else Hairline, RoundedCornerShape(6.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) AudioLaneAccent else Hairline, RoundedCornerShape(6.dp))
             .draggable(
                 state = rememberDraggableState { delta -> dragOffset += delta },
                 orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
@@ -689,7 +728,7 @@ private fun AudioBlock(
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Icon(CutIcons.GraphicEq, contentDescription = null, tint = Mint, modifier = Modifier.size(10.dp))
+            Icon(CutIcons.GraphicEq, contentDescription = null, tint = AudioLaneAccent, modifier = Modifier.size(10.dp))
             Text(
                 text = "Music",
                 style = MaterialTheme.typography.labelSmall,
@@ -756,7 +795,7 @@ private fun TextBlock(
             .graphicsLayer { translationX = dragOffset }
             .clip(RoundedCornerShape(5.dp))
             .background(TextClipColor)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Violet else Hairline, RoundedCornerShape(5.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) TextLaneAccent else Hairline, RoundedCornerShape(6.dp))
             .draggable(
                 state = rememberDraggableState { delta -> dragOffset += delta },
                 orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
@@ -771,7 +810,7 @@ private fun TextBlock(
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Icon(CutIcons.Text, contentDescription = null, tint = Violet, modifier = Modifier.size(10.dp))
+            Icon(CutIcons.Text, contentDescription = null, tint = TextLaneAccent, modifier = Modifier.size(10.dp))
             Text(
                 text = overlay.text.ifBlank { "Text" },
                 style = MaterialTheme.typography.labelSmall,
@@ -795,7 +834,7 @@ private fun LaneHint(text: String, onClick: (() -> Unit)? = null) {
         Text(
             text,
             style = MaterialTheme.typography.labelSmall,
-            color = TextTertiary.copy(alpha = 0.8f),
+            color = TextTertiary,
         )
     }
 }
@@ -833,16 +872,20 @@ private fun PlayheadOverlay(
                 end = Offset(x, size.height),
                 strokeWidth = 1.6.dp.toPx(),
             )
-            drawRoundRect(
-                color = Signal,
-                topLeft = Offset(x - 1.75.dp.toPx(), 0f),
-                size = Size(3.5.dp.toPx(), 8.dp.toPx()),
-                cornerRadius = CornerRadius(2.dp.toPx()),
-            )
+            // CapCut-style playhead: a pointed cap riding on the ruler.
+            val capWidth = 9.dp.toPx()
+            val capHeight = 11.dp.toPx()
+            val cap = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x - capWidth / 2f, 0f)
+                lineTo(x + capWidth / 2f, 0f)
+                lineTo(x, capHeight)
+                close()
+            }
+            drawPath(cap, color = Signal)
             drawCircle(
-                color = Signal.copy(alpha = 0.22f),
-                radius = 6.dp.toPx(),
-                center = Offset(x, 5.dp.toPx()),
+                color = Signal.copy(alpha = 0.18f),
+                radius = 7.dp.toPx(),
+                center = Offset(x, capHeight * 0.4f),
             )
         }
     }

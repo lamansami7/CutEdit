@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,23 +73,22 @@ import com.cutedit.app.core.designsystem.CutEditTextField
 import com.cutedit.app.core.designsystem.CutIcons
 import com.cutedit.app.core.designsystem.Danger
 import com.cutedit.app.core.designsystem.DangerSoft
+import com.cutedit.app.core.designsystem.EditorSheet
 import com.cutedit.app.core.designsystem.EmptyState
+import com.cutedit.app.core.designsystem.ExportPill
 import com.cutedit.app.core.designsystem.Hairline
 import com.cutedit.app.core.designsystem.HairlineSoft
 import com.cutedit.app.core.designsystem.IconAction
 import com.cutedit.app.core.designsystem.Ink
-import com.cutedit.app.core.designsystem.InkElevated
 import com.cutedit.app.core.designsystem.LoadingOverlay
-import com.cutedit.app.core.designsystem.Mint
 import com.cutedit.app.core.designsystem.Signal
-import com.cutedit.app.core.designsystem.SurfaceOne
 import com.cutedit.app.core.designsystem.SurfaceThree
 import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
 import com.cutedit.app.core.designsystem.TextTertiary
+import com.cutedit.app.core.designsystem.TimecodeTypography
 import com.cutedit.app.core.designsystem.ToolTile
-import com.cutedit.app.core.designsystem.Violet
 import com.cutedit.app.domain.model.Project
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -253,7 +251,7 @@ fun EditorRoute(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = toolbarInset)
-                        .background(Color.Black.copy(alpha = 0.58f))
+                        .background(Color.Black.copy(alpha = 0.68f))
                         .clickable(onClick = viewModel::closeTool),
                 )
             }
@@ -267,13 +265,10 @@ fun EditorRoute(
                 exit = ExitTransition.None,
             ) {
                 val panelMaxHeight = (configuration.screenHeightDp.dp * 0.68f).coerceIn(280.dp, 560.dp)
-                Surface(
+                EditorSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = panelMaxHeight),
-                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-                    color = SurfaceOne,
-                    tonalElevation = 0.dp,
                 ) {
                     EditorToolPanel(
                         state = state,
@@ -322,18 +317,17 @@ private fun EditorTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .height(50.dp),
+            .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 2.dp)
+            .height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconAction(
             icon = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = "Back",
             onClick = onBack,
-            container = SurfaceTwo,
-            size = 38,
+            size = 36,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(4.dp))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -371,34 +365,15 @@ private fun EditorTopBar(
             contentDescription = "Save project",
             onClick = onSave,
             enabled = !state.isSaving,
-            tint = if (state.savedAt != null) Mint else TextSecondary,
-            container = SurfaceTwo,
-            size = 36,
+            tint = if (state.savedAt != null) Signal else TextSecondary,
+            size = 34,
         )
-        Spacer(Modifier.width(8.dp))
-        Row(
-            modifier = Modifier
-                .height(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Signal)
-                .clickable(enabled = !state.isSaving, onClick = onExport)
-                .padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                CutIcons.Download,
-                contentDescription = null,
-                tint = Ink,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                "Export",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Ink,
-            )
-        }
+        Spacer(Modifier.width(6.dp))
+        ExportPill(
+            text = "Export",
+            enabled = !state.isSaving,
+            onClick = onExport,
+        )
     }
 }
 
@@ -463,6 +438,7 @@ private fun EditorBody(
                         state = state,
                         zoom = zoom,
                         onZoomChange = onZoomChange,
+                        onAddMedia = onAddMedia,
                         onSeek = viewModel::seekTo,
                         onSelectClip = viewModel::selectClip,
                         onSelectText = viewModel::selectText,
@@ -506,6 +482,7 @@ private fun EditorBody(
                     state = state,
                     zoom = zoom,
                     onZoomChange = onZoomChange,
+                    onAddMedia = onAddMedia,
                     onSeek = viewModel::seekTo,
                     onSelectClip = viewModel::selectClip,
                     onSelectText = viewModel::selectText,
@@ -529,21 +506,19 @@ private fun TransportRow(state: EditorUiState, viewModel: EditorViewModel) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .padding(horizontal = 14.dp),
+            .height(46.dp)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = formatTimecode(state.playheadMs),
-            style = MaterialTheme.typography.labelMedium,
+            style = TimecodeTypography,
             color = Signal,
-            fontFamily = FontFamily.Monospace,
         )
         Text(
             text = " / ${formatTimecode(state.durationMs)}",
-            style = MaterialTheme.typography.labelSmall,
+            style = TimecodeTypography,
             color = TextTertiary,
-            fontFamily = FontFamily.Monospace,
             maxLines = 1,
         )
         Spacer(Modifier.weight(1f))
@@ -553,8 +528,7 @@ private fun TransportRow(state: EditorUiState, viewModel: EditorViewModel) {
             onClick = viewModel::undo,
             enabled = state.canUndo,
             tint = TextSecondary,
-            container = Color.Transparent,
-            size = 32,
+            size = 30,
         )
         IconAction(
             icon = CutIcons.Redo,
@@ -562,22 +536,20 @@ private fun TransportRow(state: EditorUiState, viewModel: EditorViewModel) {
             onClick = viewModel::redo,
             enabled = state.canRedo,
             tint = TextSecondary,
-            container = Color.Transparent,
-            size = 32,
+            size = 30,
         )
-        Spacer(Modifier.width(2.dp))
+        Spacer(Modifier.width(4.dp))
         IconAction(
             icon = CutIcons.Rewind,
             contentDescription = "Back one second",
             onClick = { viewModel.seekTo((state.playheadMs - 1_000L).coerceAtLeast(0L)) },
-            tint = TextPrimary,
-            container = SurfaceTwo,
-            size = 34,
+            tint = TextSecondary,
+            size = 30,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(2.dp))
         Box(
             modifier = Modifier
-                .size(46.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(Signal)
                 .clickable(onClick = viewModel::togglePlayback),
@@ -587,17 +559,16 @@ private fun TransportRow(state: EditorUiState, viewModel: EditorViewModel) {
                 imageVector = if (state.isPlaying) CutIcons.Pause else Icons.Filled.PlayArrow,
                 contentDescription = if (state.isPlaying) "Pause" else "Play",
                 tint = Ink,
-                modifier = Modifier.size(25.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(2.dp))
         IconAction(
             icon = CutIcons.Forward,
             contentDescription = "Forward one second",
             onClick = { viewModel.seekTo((state.playheadMs + 1_000L).coerceAtMost(state.durationMs)) },
-            tint = TextPrimary,
-            container = SurfaceTwo,
-            size = 34,
+            tint = TextSecondary,
+            size = 30,
         )
     }
 }
@@ -612,9 +583,9 @@ private fun EditorToolbar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(InkElevated)
+            .background(Ink)
             .border(1.dp, HairlineSoft)
-            .padding(vertical = 7.dp),
+            .padding(vertical = 6.dp),
     ) {
         Row(
             modifier = Modifier
