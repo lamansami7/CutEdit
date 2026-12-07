@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,22 +37,20 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +67,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cutedit.app.core.common.formatTimecode
-import com.cutedit.app.core.designsystem.CutEditCard
 import com.cutedit.app.core.designsystem.CutEditSnackbarHost
 import com.cutedit.app.core.designsystem.CutEditTextField
 import com.cutedit.app.core.designsystem.CutIcons
@@ -76,13 +75,11 @@ import com.cutedit.app.core.designsystem.DangerSoft
 import com.cutedit.app.core.designsystem.EditorSheet
 import com.cutedit.app.core.designsystem.EmptyState
 import com.cutedit.app.core.designsystem.ExportPill
-import com.cutedit.app.core.designsystem.Hairline
 import com.cutedit.app.core.designsystem.HairlineSoft
 import com.cutedit.app.core.designsystem.IconAction
 import com.cutedit.app.core.designsystem.Ink
 import com.cutedit.app.core.designsystem.LoadingOverlay
 import com.cutedit.app.core.designsystem.Signal
-import com.cutedit.app.core.designsystem.SurfaceThree
 import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
@@ -179,7 +176,7 @@ fun EditorRoute(
         containerColor = Ink,
         snackbarHost = { CutEditSnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -242,6 +239,8 @@ fun EditorRoute(
             val configuration = LocalConfiguration.current
             val landscape = configuration.screenWidthDp > configuration.screenHeightDp
             val toolbarInset = if (landscape) 0.dp else 78.dp
+            // Landscape docks the tool panel beside the preview instead of over it.
+            val panelWidth = (maxWidth * 0.46f).coerceIn(300.dp, 420.dp)
             AnimatedVisibility(
                 visible = state.tool != EditorTool.NONE,
                 enter = fadeIn(),
@@ -258,17 +257,37 @@ fun EditorRoute(
 
             AnimatedVisibility(
                 visible = state.tool != EditorTool.NONE,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = toolbarInset),
-                enter = slideInVertically(initialOffsetY = { it }),
+                modifier = if (landscape) {
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        // Stop above the tool rail so tools stay switchable while
+                        // the panel is open.
+                        .padding(top = 54.dp, end = 8.dp, bottom = 74.dp)
+                        .width(panelWidth)
+                } else {
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = toolbarInset)
+                },
+                enter = if (landscape) {
+                    slideInHorizontally(initialOffsetX = { it })
+                } else {
+                    slideInVertically(initialOffsetY = { it })
+                },
                 exit = ExitTransition.None,
             ) {
                 val panelMaxHeight = (configuration.screenHeightDp.dp * 0.68f).coerceIn(280.dp, 560.dp)
                 EditorSheet(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = panelMaxHeight),
+                    modifier = if (landscape) {
+                        Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = panelMaxHeight)
+                    },
+                    rounded = landscape,
                 ) {
                     EditorToolPanel(
                         state = state,

@@ -684,9 +684,16 @@ fun Timecode(text: String, modifier: Modifier = Modifier, color: Color = TextSec
 @Composable
 fun EditorSheet(
     modifier: Modifier = Modifier,
+    rounded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    // Portrait uses a bottom sheet; landscape docks the same surface to the end
+    // of the screen, where all four corners are visible.
+    val shape = if (rounded) {
+        RoundedCornerShape(18.dp)
+    } else {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
