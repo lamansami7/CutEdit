@@ -1,7 +1,7 @@
 package com.cutedit.app.feature.export
 
 import android.content.ContentValues
-import android.content.Context
+import android.app.Application
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -56,7 +56,7 @@ data class ExportUiState(
 
 class ExportViewModel(
     private val projectId: String,
-    private val context: Context,
+    private val application: Application,
     private val projectRepository: ProjectRepository,
     private val videoExporter: VideoExporter,
 ) : ViewModel() {
@@ -136,7 +136,7 @@ class ExportViewModel(
             )
         }
         viewModelScope.launch {
-            ExportForegroundService.start(context, withSettings.name)
+            ExportForegroundService.start(application, withSettings.name)
             var lastNotifiedPercent = -1
             try {
             runCatching { projectRepository.saveProject(withSettings) }
@@ -160,7 +160,7 @@ class ExportViewModel(
                     val percent = (clamped * 100).toInt()
                     if (percent >= lastNotifiedPercent + 5 || clamped >= 1f) {
                         lastNotifiedPercent = percent
-                        ExportForegroundService.update(context, withSettings.name, percent)
+                        ExportForegroundService.update(application, withSettings.name, percent)
                     }
                 }
             } catch (error: Exception) {
@@ -192,8 +192,8 @@ class ExportViewModel(
                     }
                     val shareUri = published.uri ?: runCatching {
                         FileProvider.getUriForFile(
-                            context,
-                            "${context.packageName}.fileprovider",
+                            application,
+                            "${application.packageName}.fileprovider",
                             exported,
                         )
                     }.getOrNull()
@@ -255,7 +255,7 @@ class ExportViewModel(
                 }
             }
             } finally {
-                ExportForegroundService.stop(context)
+                ExportForegroundService.stop(application)
             }
         }
     }
@@ -275,7 +275,7 @@ class ExportViewModel(
     fun dismissSettingsError() = _uiState.update { it.copy(settingsSaveError = null) }
 
     private fun outputDirectory(): File {
-        val root = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+        val root = application.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: application.filesDir
         return File(root, "CutEdit").apply { mkdirs() }
     }
 
@@ -285,7 +285,7 @@ class ExportViewModel(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return@withContext GalleryResult(null, null)
         }
-        val resolver = context.contentResolver
+        val resolver = application.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -322,7 +322,7 @@ class ExportViewModel(
 
     override fun onCleared() {
         if (_uiState.value.isExporting) videoExporter.cancel()
-        ExportForegroundService.stop(context)
+        ExportForegroundService.stop(application)
         super.onCleared()
     }
 

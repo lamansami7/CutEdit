@@ -2,6 +2,7 @@ package com.cutedit.app.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import android.app.Application
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -116,7 +117,7 @@ fun CutEditNavHost(container: AppContainer) {
                 viewModelFactory {
                     EditorViewModel(
                         projectId = projectId,
-                        context = context.applicationContext,
+                        application = context.applicationContext as Application,
                         projectRepository = container.projectRepository,
                         mediaRepository = container.mediaRepository,
                         settingsRepository = container.settingsRepository,
@@ -143,7 +144,7 @@ fun CutEditNavHost(container: AppContainer) {
                 viewModelFactory {
                     ExportViewModel(
                         projectId = projectId,
-                        context = context.applicationContext,
+                        application = context.applicationContext as Application,
                         projectRepository = container.projectRepository,
                         videoExporter = container.videoExporter,
                     )

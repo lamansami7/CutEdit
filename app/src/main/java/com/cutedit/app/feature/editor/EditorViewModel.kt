@@ -1,6 +1,6 @@
 package com.cutedit.app.feature.editor
 
-import android.content.Context
+import android.app.Application
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -83,7 +83,7 @@ data class EditorUiState(
 
 class EditorViewModel(
     private val projectId: String,
-    private val context: Context,
+    private val application: Application,
     private val projectRepository: ProjectRepository,
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
@@ -94,7 +94,7 @@ class EditorViewModel(
     private val _uiState = MutableStateFlow(EditorUiState())
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
-    val previewPlayer = PreviewPlayer(context)
+    val previewPlayer = PreviewPlayer(application)
 
     /** Single source of truth: the project always comes from the UI state. */
     private val project: Project? get() = _uiState.value.project
