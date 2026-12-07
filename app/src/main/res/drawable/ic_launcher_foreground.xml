@@ -4,18 +4,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Play triangle -->
+    <!-- Play triangle in the CutEdit cyan -->
     <path
-        android:fillColor="#FF7A45"
+        android:fillColor="#06DFF6"
         android:pathData="M45,38L74,54L45,70Z" />
     <!-- Blade / timeline cut -->
     <path
-        android:fillColor="#63E6BE"
+        android:fillColor="#F7F7F8"
         android:pathData="M36,44h22a12,12 0 0 1 12,12h-4a8,8 0 0 0 -8,-8h-22z" />
     <path
-        android:fillColor="#F5F5F7"
+        android:fillColor="#F7F7F8"
         android:pathData="M36,58h60v4h-60z" />
     <path
-        android:fillColor="#F5F5F7"
+        android:fillColor="#F7F7F8"
         android:pathData="M34,52h18v4h-18z" />
 </vector>

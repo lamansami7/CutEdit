@@ -1,7 +1,6 @@
 package com.cutedit.app.core.designsystem
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -67,6 +65,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Compact clock for the editor and timeline: `0:07`, `1:04`, `1:02:09`. */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -77,31 +76,32 @@ fun PrimaryButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(50.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Signal,
             contentColor = Ink,
             disabledContainerColor = SurfaceThree,
             disabledContentColor = TextTertiary,
         ),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(9.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
+/** Quiet alternative to [PrimaryButton]: transparent, hairline border, white label. */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -113,24 +113,60 @@ fun SecondaryButton(
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(46.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(13.dp),
         border = BorderStroke(1.dp, if (enabled) Hairline else HairlineSoft),
         colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.Transparent,
             contentColor = contentColor,
             disabledContentColor = TextTertiary,
         ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+        Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
+/**
+ * The Cyan Export pill that sits in the editor's top bar, the single loudest
+ * element on the screen.
+ */
+@Composable
+fun ExportPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val container by animateColorAsState(
+        targetValue = if (enabled) Signal else SurfaceThree,
+        label = "exportPill",
+    )
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(50))
+            .background(container)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) Ink else TextTertiary,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Bare circular icon button; transparent unless a surface is supplied. */
 @Composable
 fun IconAction(
     icon: ImageVector,
@@ -139,10 +175,10 @@ fun IconAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = TextPrimary,
-    container: Color = SurfaceTwo,
+    container: Color = Color.Transparent,
     size: Int = 40,
 ) {
-    val bg by animateColorAsState(targetValue = if (enabled) container else SurfaceOne, label = "iconActionBg")
+    val bg by animateColorAsState(targetValue = if (enabled) container else Color.Transparent, label = "iconActionBg")
     Box(
         modifier = modifier
             .size(size.dp)
@@ -155,11 +191,15 @@ fun IconAction(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (enabled) tint else TextTertiary,
-            modifier = Modifier.size((size * 0.48f).dp),
+            modifier = Modifier.size((size * 0.52f).dp),
         )
     }
 }
 
+/**
+ * One item of the horizontal tool rail under the preview. CapCut keeps these
+ * icon-over-label and lets only the selected tool turn cyan.
+ */
 @Composable
 fun ToolTile(
     icon: ImageVector,
@@ -171,9 +211,9 @@ fun ToolTile(
 ) {
     val container by animateColorAsState(
         targetValue = when {
-            !enabled -> SurfaceOne
+            !enabled -> Color.Transparent
             selected -> SignalSoft
-            else -> SurfaceTwo
+            else -> Color.Transparent
         },
         label = "toolTileBg",
     )
@@ -184,43 +224,24 @@ fun ToolTile(
     }
     Column(
         modifier = modifier
-            .width(62.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(60.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(container)
-            .then(if (selected) Modifier.border(1.dp, Signal.copy(alpha = 0.8f), RoundedCornerShape(16.dp)) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(22.dp))
         Text(
             text = label,
             color = contentColor,
             fontSize = 10.sp,
             lineHeight = 11.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleSmall,
-            color = TextPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        if (trailing != null) {
-            Text(trailing, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
-        }
     }
 }
 
@@ -229,7 +250,7 @@ fun CutEditCard(
     modifier: Modifier = Modifier,
     containerColor: Color = SurfaceOne,
     borderColor: Color = HairlineSoft,
-    corner: Int = 20,
+    corner: Int = 18,
     padding: Int = 16,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -243,6 +264,10 @@ fun CutEditCard(
     }
 }
 
+/**
+ * Capsule chip. Selected reads as a white chip with black text, the same
+ * selection language CapCut uses for ratio and effect presets.
+ */
 @Composable
 fun ChipPill(
     label: String,
@@ -251,28 +276,36 @@ fun ChipPill(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val bg by animateColorAsState(if (selected) SignalSoft else SurfaceTwo, label = "chipBg")
-    val border by animateColorAsState(if (selected) Signal.copy(alpha = 0.7f) else Color.Transparent, label = "chipBorder")
+    val bg by animateColorAsState(
+        targetValue = when {
+            !enabled -> SurfaceTwo
+            selected -> TextPrimary
+            else -> SurfaceTwo
+        },
+        label = "chipBg",
+    )
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(50))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 13.dp, vertical = 7.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = when {
                 !enabled -> TextTertiary
-                selected -> Signal
+                selected -> Ink
                 else -> TextSecondary
             },
+            maxLines = 1,
         )
     }
 }
 
+/** Segmented control: recessed graphite track, white pill for the active option. */
 @Composable
 fun SegmentedRows(
     options: List<String>,
@@ -283,27 +316,28 @@ fun SegmentedRows(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(SurfaceTwo)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         options.forEachIndexed { index, option ->
             val selected = index == selectedIndex
-            val bg by animateColorAsState(if (selected) SurfaceThree else Color.Transparent, label = "segmentBg")
+            val bg by animateColorAsState(if (selected) TextPrimary else Color.Transparent, label = "segmentBg")
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(9.dp))
                     .background(bg)
                     .clickable { onSelect(index) }
-                    .padding(vertical = 9.dp),
+                    .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = option,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) TextPrimary else TextTertiary,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) Ink else TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -324,8 +358,17 @@ fun ValueSlider(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = TextSecondary, modifier = Modifier.weight(1f))
-            Text(valueLabel, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = valueLabel,
+                style = TimecodeTypography,
+                color = TextPrimary,
+            )
         }
         Slider(
             value = value.coerceIn(valueRange),
@@ -333,7 +376,7 @@ fun ValueSlider(
             valueRange = valueRange,
             steps = steps,
             colors = SliderDefaults.colors(
-                thumbColor = Signal,
+                thumbColor = TextPrimary,
                 activeTrackColor = Signal,
                 inactiveTrackColor = SurfaceThree,
                 activeTickColor = Ink.copy(alpha = 0.35f),
@@ -359,7 +402,7 @@ fun CutEditTextField(
         placeholder = { Text(placeholder, color = TextTertiary) },
         singleLine = singleLine,
         minLines = minLines,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(13.dp),
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = SurfaceTwo,
@@ -375,6 +418,7 @@ fun CutEditTextField(
     )
 }
 
+/** Screen header: bare back arrow, title, optional subtitle, trailing actions. */
 @Composable
 fun CutEditTopBar(
     title: String,
@@ -387,8 +431,8 @@ fun CutEditTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .heightIn(min = 48.dp),
+            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
+            .heightIn(min = 46.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -396,9 +440,10 @@ fun CutEditTopBar(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back",
                 onClick = onBack,
-                container = SurfaceTwo,
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(4.dp))
+        } else {
+            Spacer(Modifier.width(6.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -418,7 +463,7 @@ fun CutEditTopBar(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             actions()
         }
     }
@@ -436,22 +481,22 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 40.dp),
+            .padding(horizontal = 32.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(84.dp)
-                .clip(CircleShape)
+                .size(72.dp)
+                .clip(RoundedCornerShape(22.dp))
                 .background(SurfaceTwo)
-                .border(1.dp, Hairline, CircleShape),
+                .border(1.dp, HairlineSoft, RoundedCornerShape(22.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = Signal, modifier = Modifier.size(34.dp))
+            Icon(icon, contentDescription = null, tint = Signal, modifier = Modifier.size(30.dp))
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, color = TextPrimary, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             message,
             style = MaterialTheme.typography.bodyMedium,
@@ -460,7 +505,7 @@ fun EmptyState(
             modifier = Modifier.fillMaxWidth(),
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
             PrimaryButton(text = actionLabel, onClick = onAction)
         }
     }
@@ -503,10 +548,10 @@ fun ErrorBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(13.dp))
             .background(DangerSoft)
-            .border(1.dp, Danger.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .border(1.dp, Danger.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
+            .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -535,7 +580,7 @@ fun CutEditSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modif
     SnackbarHost(hostState = hostState, modifier = modifier) { data ->
         Snackbar(
             snackbarData = data,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             containerColor = SurfaceThree,
             contentColor = TextPrimary,
             actionColor = Signal,
@@ -548,33 +593,34 @@ fun LoadingOverlay(message: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Ink.copy(alpha = 0.72f)),
+            .background(Ink.copy(alpha = 0.78f)),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = Signal, strokeWidth = 3.dp, modifier = Modifier.size(34.dp))
+            CircularProgressIndicator(color = Signal, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
             Spacer(Modifier.height(14.dp))
             Text(message, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
     }
 }
 
+/** Very subtle cyan/violet wash for headers. Kept low-alpha so it never fights content. */
 @Composable
 fun AmbientGlow(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = modifier.drawBehind {
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(Signal.copy(alpha = 0.10f), Color.Transparent),
-                    center = Offset(size.width * 0.92f, -size.height * 0.05f),
-                    radius = size.width * 0.9f,
+                    colors = listOf(Signal.copy(alpha = 0.07f), Color.Transparent),
+                    center = Offset(size.width * 0.95f, 0f),
+                    radius = size.width * 0.85f,
                 ),
             )
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(Mint.copy(alpha = 0.05f), Color.Transparent),
-                    center = Offset(-size.width * 0.1f, size.height * 0.9f),
-                    radius = size.width * 0.8f,
+                    colors = listOf(Violet.copy(alpha = 0.05f), Color.Transparent),
+                    center = Offset(size.width * 0.05f, size.height * 0.85f),
+                    radius = size.width * 0.7f,
                 ),
             )
         },
@@ -588,46 +634,79 @@ fun CutEditWordmark(modifier: Modifier = Modifier, iconSize: Int = 34) {
         Box(
             modifier = Modifier
                 .size(iconSize.dp)
-                .clip(RoundedCornerShape((iconSize * 0.3f).dp))
+                .clip(RoundedCornerShape((iconSize * 0.28f).dp))
                 .background(Signal),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.size(iconSize.dp)) {
                 val triangle = Path().apply {
-                    moveTo(size.width * 0.38f, size.height * 0.28f)
+                    moveTo(size.width * 0.4f, size.height * 0.28f)
                     lineTo(size.width * 0.74f, size.height * 0.5f)
-                    lineTo(size.width * 0.38f, size.height * 0.72f)
+                    lineTo(size.width * 0.4f, size.height * 0.72f)
                     close()
                 }
                 drawPath(triangle, color = Ink)
-                drawRect(
-                    color = Mint,
-                    topLeft = Offset(size.width * 0.22f, size.height * 0.8f),
-                    size = Size(size.width * 0.36f, size.height * 0.06f),
-                )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(9.dp))
         Text(
             text = buildAnnotatedString {
                 withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.Bold)) { append("Cut") }
                 withStyle(SpanStyle(color = Signal, fontWeight = FontWeight.Bold)) { append("Edit") }
             },
             style = MaterialTheme.typography.headlineSmall,
-            letterSpacing = (-0.4).sp,
+            letterSpacing = (-0.5).sp,
         )
     }
 }
 
+/** Thin section divider used inside panels. */
 @Composable
-fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
+fun CapCutDivider(modifier: Modifier = Modifier, color: Color = HairlineSoft) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(color),
+    )
+}
+
+/** Monospace clock text. */
+@Composable
+fun Timecode(text: String, modifier: Modifier = Modifier, color: Color = TextSecondary) {
+    Text(text = text, modifier = modifier, style = TimecodeTypography, color = color)
+}
+
+/**
+ * Bottom-sheet style container: rounded top corners, grab handle, and a header
+ * row with a close button. Used for the editor tool panels.
+ */
+@Composable
+fun EditorSheet(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(SurfaceTwo)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .fillMaxWidth()
+            .clip(shape)
+            .background(SurfaceTwo),
     ) {
-        Text(value, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 7.dp, bottom = 3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 32.dp, height = 3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Hairline),
+            )
+        }
+        content()
     }
 }
+
