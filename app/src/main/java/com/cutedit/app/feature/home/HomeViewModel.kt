@@ -8,14 +8,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+enum class ProjectSort(val label: String) {
+    RECENT("Recent"),
+    NAME("Name"),
+    LONGEST("Longest"),
+}
+
+enum class ProjectLayout { GRID, LIST }
 
 data class HomeUiState(
     val isLoading: Boolean = true,
     val projects: List<ProjectSummary> = emptyList(),
     val query: String = "",
     val filteredProjects: List<ProjectSummary> = emptyList(),
+    val sort: ProjectSort = ProjectSort.RECENT,
+    val layout: ProjectLayout = ProjectLayout.GRID,
     val busyProjectId: String? = null,
     val errorMessage: String? = null,
     val renameTarget: ProjectSummary? = null,
@@ -27,6 +38,8 @@ private data class HomeTransientState(
     val errorMessage: String? = null,
     val renameTarget: ProjectSummary? = null,
     val deleteTarget: ProjectSummary? = null,
+    val sort: ProjectSort = ProjectSort.RECENT,
+    val layout: ProjectLayout = ProjectLayout.GRID,
 )
 
 class HomeViewModel(private val repository: ProjectRepository) : ViewModel() {
@@ -34,23 +47,35 @@ class HomeViewModel(private val repository: ProjectRepository) : ViewModel() {
     private val query = MutableStateFlow("")
     private val transient = MutableStateFlow(HomeTransientState())
 
-    private val projects = repository.observeProjects().stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = emptyList(),
-    )
+    // `null` means "the database has not answered yet". Using an empty list as the first
+    // value made a cold start on a device with drafts flash "No drafts yet" for a frame.
+    private val projects: StateFlow<List<ProjectSummary>?> = repository.observeProjects()
+        .map<List<ProjectSummary>, List<ProjectSummary>?> { it }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null,
+        )
 
-    val uiState: StateFlow<HomeUiState> = combine(projects, query, transient) { list, search, state ->
+    val uiState: StateFlow<HomeUiState> = combine(projects, query, transient) { loaded, search, state ->
+        val list = loaded.orEmpty()
         val filtered = if (search.isBlank()) {
             list
         } else {
             list.filter { it.name.contains(search.trim(), ignoreCase = true) }
         }
+        val sorted = when (state.sort) {
+            ProjectSort.RECENT -> filtered.sortedByDescending { it.updatedAt }
+            ProjectSort.NAME -> filtered.sortedBy { it.name.lowercase() }
+            ProjectSort.LONGEST -> filtered.sortedByDescending { it.durationMs }
+        }
         HomeUiState(
-            isLoading = false,
+            isLoading = loaded == null,
             projects = list,
             query = search,
-            filteredProjects = filtered,
+            filteredProjects = sorted,
+            sort = state.sort,
+            layout = state.layout,
             busyProjectId = state.busyProjectId,
             errorMessage = state.errorMessage,
             renameTarget = state.renameTarget,
@@ -64,6 +89,14 @@ class HomeViewModel(private val repository: ProjectRepository) : ViewModel() {
 
     fun setQuery(value: String) {
         query.value = value.take(60)
+    }
+
+    fun setSort(value: ProjectSort) {
+        transient.value = transient.value.copy(sort = value)
+    }
+
+    fun setLayout(value: ProjectLayout) {
+        transient.value = transient.value.copy(layout = value)
     }
 
     fun dismissError() {

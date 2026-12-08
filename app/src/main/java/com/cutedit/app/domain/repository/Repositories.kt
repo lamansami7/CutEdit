@@ -29,6 +29,14 @@ interface MediaRepository {
     suspend fun probe(uri: Uri): MediaProbe?
     suspend fun importVisualMedia(uri: Uri, projectId: String): Result<MediaAsset>
     suspend fun importAudio(uri: Uri, projectId: String): Result<MediaAsset>
+
+    /** Copies one of the audio files that ship in `assets/` into the project's own storage. */
+    suspend fun importPackagedAudio(
+        assetPath: String,
+        displayName: String,
+        projectId: String,
+    ): Result<MediaAsset>
+
     fun fileExists(asset: MediaAsset): Boolean
     fun assetUri(asset: MediaAsset): Uri
 }

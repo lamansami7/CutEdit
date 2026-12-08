@@ -25,6 +25,16 @@ val Sky = Color(0xFF6EC6FF)
 val Danger = Color(0xFFFF5468)
 val DangerSoft = Color(0xFF3A1A20)
 
+// Editorial support colours. These never carry meaning on their own; they appear in
+// generated artwork, icon chips and gradients so the studio has depth beyond one accent.
+val Rose = Color(0xFFFF7A94)
+val Gold = Color(0xFFFFD166)
+val Ice = Color(0xFF9BE7FF)
+val SignalDeep = Color(0xFF04A8BC)
+
+/** Slightly translucent layered surface used for floating docks and player chrome. */
+val SurfaceGlass = Color(0xE61A1A21)
+
 val TextPrimary = Color(0xFFF7F7F8)
 val TextSecondary = Color(0xFFA8A8B3)
 

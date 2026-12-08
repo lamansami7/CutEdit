@@ -1,0 +1,257 @@
+{
+  "artist": "CutEdit Studio",
+  "tracks": [
+    {
+      "id": "golden-hour",
+      "title": "Golden Hour",
+      "genre": "lofi",
+      "bpm": 78,
+      "durationMs": 30769,
+      "assetPath": "music/golden-hour.m4a",
+      "lufs": -16.1
+    },
+    {
+      "id": "rain-on-glass",
+      "title": "Rain on Glass",
+      "genre": "lofi",
+      "bpm": 72,
+      "durationMs": 26667,
+      "assetPath": "music/rain-on-glass.m4a",
+      "lufs": -16.3
+    },
+    {
+      "id": "midnight-study",
+      "title": "Midnight Study",
+      "genre": "lofi",
+      "bpm": 82,
+      "durationMs": 29268,
+      "assetPath": "music/midnight-study.m4a",
+      "lufs": -16.1
+    },
+    {
+      "id": "sunday-window",
+      "title": "Sunday Window",
+      "genre": "lofi",
+      "bpm": 76,
+      "durationMs": 25263,
+      "assetPath": "music/sunday-window.m4a",
+      "lufs": -16.2
+    },
+    {
+      "id": "wide-horizon",
+      "title": "Wide Horizon",
+      "genre": "cinematic",
+      "bpm": 74,
+      "durationMs": 25946,
+      "assetPath": "music/wide-horizon.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "last-light",
+      "title": "Last Light",
+      "genre": "cinematic",
+      "bpm": 68,
+      "durationMs": 28235,
+      "assetPath": "music/last-light.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "atlas",
+      "title": "Atlas",
+      "genre": "cinematic",
+      "bpm": 80,
+      "durationMs": 30000,
+      "assetPath": "music/atlas.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "after-the-storm",
+      "title": "After the Storm",
+      "genre": "cinematic",
+      "bpm": 72,
+      "durationMs": 26667,
+      "assetPath": "music/after-the-storm.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "fresh-start",
+      "title": "Fresh Start",
+      "genre": "upbeat",
+      "bpm": 122,
+      "durationMs": 27541,
+      "assetPath": "music/fresh-start.m4a",
+      "lufs": -16.4
+    },
+    {
+      "id": "neon-morning",
+      "title": "Neon Morning",
+      "genre": "upbeat",
+      "bpm": 118,
+      "durationMs": 28475,
+      "assetPath": "music/neon-morning.m4a",
+      "lufs": -15.9
+    },
+    {
+      "id": "day-trip",
+      "title": "Day Trip",
+      "genre": "upbeat",
+      "bpm": 126,
+      "durationMs": 26667,
+      "assetPath": "music/day-trip.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "hands-up",
+      "title": "Hands Up",
+      "genre": "upbeat",
+      "bpm": 124,
+      "durationMs": 27097,
+      "assetPath": "music/hands-up.m4a",
+      "lufs": -15.4
+    },
+    {
+      "id": "concrete",
+      "title": "Concrete",
+      "genre": "hiphop",
+      "bpm": 88,
+      "durationMs": 27273,
+      "assetPath": "music/concrete.m4a",
+      "lufs": -15.6
+    },
+    {
+      "id": "late-train",
+      "title": "Late Train",
+      "genre": "hiphop",
+      "bpm": 84,
+      "durationMs": 28571,
+      "assetPath": "music/late-train.m4a",
+      "lufs": -15.4
+    },
+    {
+      "id": "bounce",
+      "title": "Bounce",
+      "genre": "hiphop",
+      "bpm": 92,
+      "durationMs": 26087,
+      "assetPath": "music/bounce.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "sidewalk",
+      "title": "Sidewalk",
+      "genre": "hiphop",
+      "bpm": 86,
+      "durationMs": 27907,
+      "assetPath": "music/sidewalk.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "pulse",
+      "title": "Pulse",
+      "genre": "electronic",
+      "bpm": 124,
+      "durationMs": 27097,
+      "assetPath": "music/pulse.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "afterglow",
+      "title": "Afterglow",
+      "genre": "electronic",
+      "bpm": 120,
+      "durationMs": 28000,
+      "assetPath": "music/afterglow.m4a",
+      "lufs": -16.4
+    },
+    {
+      "id": "circuit",
+      "title": "Circuit",
+      "genre": "electronic",
+      "bpm": 126,
+      "durationMs": 26667,
+      "assetPath": "music/circuit.m4a",
+      "lufs": -16.3
+    },
+    {
+      "id": "skyline",
+      "title": "Skyline",
+      "genre": "electronic",
+      "bpm": 122,
+      "durationMs": 27541,
+      "assetPath": "music/skyline.m4a",
+      "lufs": -16.2
+    },
+    {
+      "id": "campfire",
+      "title": "Campfire",
+      "genre": "acoustic",
+      "bpm": 96,
+      "durationMs": 30000,
+      "assetPath": "music/campfire.m4a",
+      "lufs": -16.2
+    },
+    {
+      "id": "first-light",
+      "title": "First Light",
+      "genre": "acoustic",
+      "bpm": 90,
+      "durationMs": 26667,
+      "assetPath": "music/first-light.m4a",
+      "lufs": -16.2
+    },
+    {
+      "id": "wooden-heart",
+      "title": "Wooden Heart",
+      "genre": "acoustic",
+      "bpm": 100,
+      "durationMs": 28800,
+      "assetPath": "music/wooden-heart.m4a",
+      "lufs": -16.2
+    },
+    {
+      "id": "open-road",
+      "title": "Open Road",
+      "genre": "acoustic",
+      "bpm": 104,
+      "durationMs": 27692,
+      "assetPath": "music/open-road.m4a",
+      "lufs": -16.1
+    },
+    {
+      "id": "weightless",
+      "title": "Weightless",
+      "genre": "ambient",
+      "bpm": 62,
+      "durationMs": 30968,
+      "assetPath": "music/weightless.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "drift",
+      "title": "Drift",
+      "genre": "ambient",
+      "bpm": 58,
+      "durationMs": 33103,
+      "assetPath": "music/drift.m4a",
+      "lufs": -16.0
+    },
+    {
+      "id": "snowfall",
+      "title": "Snowfall",
+      "genre": "ambient",
+      "bpm": 66,
+      "durationMs": 29091,
+      "assetPath": "music/snowfall.m4a",
+      "lufs": -15.4
+    },
+    {
+      "id": "quiet-orbit",
+      "title": "Quiet Orbit",
+      "genre": "ambient",
+      "bpm": 60,
+      "durationMs": 32000,
+      "assetPath": "music/quiet-orbit.m4a",
+      "lufs": -16.0
+    }
+  ]
+}

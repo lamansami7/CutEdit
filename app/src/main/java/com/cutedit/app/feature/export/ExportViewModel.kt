@@ -5,6 +5,7 @@ import android.app.Application
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -50,6 +51,7 @@ data class ExportUiState(
     val result: ExportResultUi? = null,
     val error: String? = null,
     val settingsSaveError: String? = null,
+    val freeBytes: Long = 0L,
 ) {
     val canExport: Boolean get() = !isLoading && !isExporting && project?.clips?.isNotEmpty() == true
 }
@@ -82,11 +84,15 @@ class ExportViewModel(
                 }
                 return@launch
             }
+            val freeBytes = withContext(Dispatchers.IO) {
+                runCatching { StatFs(application.filesDir.absolutePath).availableBytes }.getOrDefault(0L)
+            }
             _uiState.update {
                 it.copy(
                     isLoading = false,
                     project = loaded,
                     settings = loaded.exportSettings,
+                    freeBytes = freeBytes,
                 )
             }
         }
@@ -125,6 +131,18 @@ class ExportViewModel(
             return
         }
         val withSettings = current.copy(exportSettings = _uiState.value.settings)
+        val estimate = estimateBytes(withSettings, withSettings.exportSettings)
+        val free = _uiState.value.freeBytes
+        if (free > 0L && estimate > free - STORAGE_HEADROOM_BYTES) {
+            _uiState.update {
+                it.copy(
+                    error = "Not enough free storage. This export needs about " +
+                        "${estimate / (1024 * 1024)} MB and the device has ${free / (1024 * 1024)} MB free. " +
+                        "Free some space and try again.",
+                )
+            }
+            return
+        }
         _uiState.update {
             it.copy(
                 project = withSettings,
@@ -142,7 +160,8 @@ class ExportViewModel(
             runCatching { projectRepository.saveProject(withSettings) }
             val directory = outputDirectory()
             val safeName = withSettings.name
-                .replace(Regex("[^A-Za-z0-9 _-]"), "")
+                .replace(Regex("[^A-Za-z0-9 _-]"), " ")
+                .replace(Regex("\\s+"), " ")
                 .trim()
                 .ifBlank { "CutEdit" }
                 .take(40)
@@ -328,21 +347,30 @@ class ExportViewModel(
 
     private fun statusFor(progress: Float): String = when {
         progress <= 0.01f -> "Preparing media…"
-        progress < 0.9f -> "Encoding video… ${(progress * 100).toInt()}%"
+        // The animated counter and bar own the number; keeping it out of the label
+        // stops the two readings from disagreeing while the bar catches up.
+        progress < 0.9f -> "Encoding video…"
         progress < 0.999f -> "Writing the final file…"
         else -> "Finishing up…"
     }
 
     fun estimateBytes(): Long {
         val current = project ?: return 0L
-        val durationMs = TimelineCalculator.totalDurationMs(current)
+        return estimateBytes(current, _uiState.value.settings)
+    }
+
+    private fun estimateBytes(project: Project, settings: ExportSettings): Long {
+        val durationMs = TimelineCalculator.totalDurationMs(project)
         if (durationMs <= 0L) return 0L
-        val videoBitrate = _uiState.value.settings.bitrate(current.aspect)
+        val videoBitrate = settings.bitrate(project.aspect)
         val audioBitrate = 128_000L
         return (videoBitrate + audioBitrate) * durationMs / 8_000L
     }
 
     private companion object {
         const val TAG = "ExportViewModel"
+
+        /** Leave room for the container footer and for Gallery's copy during publish. */
+        const val STORAGE_HEADROOM_BYTES = 16L * 1024L * 1024L
     }
 }

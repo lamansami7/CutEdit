@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,10 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -54,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -62,9 +66,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.cutedit.app.core.common.formatBytes
 import com.cutedit.app.core.common.formatTimecode
 import com.cutedit.app.core.designsystem.CapCutDivider
 import com.cutedit.app.core.designsystem.ConfirmDialog
@@ -140,12 +152,16 @@ fun ExportRoute(
 
     Scaffold(
         containerColor = Ink,
+        // The top bar owns the status-bar inset; letting the Scaffold add it too left a tall
+        // empty band above the title.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { CutEditSnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .navigationBarsPadding(),
         ) {
             CutEditTopBar(
                 title = "Export",
@@ -241,6 +257,7 @@ fun ExportRoute(
                         ExportBottomBar(
                             state = state,
                             estimatedBytes = viewModel.estimateBytes(),
+                            freeBytes = state.freeBytes,
                             onExport = requestExport,
                             onCancelExport = { showCancelDialog = true },
                             onBack = onBack,
@@ -399,6 +416,20 @@ private fun ExportOptionsCard(state: ExportUiState, viewModel: ExportViewModel) 
             }
             CapCutDivider(Modifier.padding(vertical = 13.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Free space",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    formatBytes(state.freeBytes),
+                    style = TimecodeTypography.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                    color = TextSecondary,
+                )
+            }
+            CapCutDivider(Modifier.padding(vertical = 13.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "$width × $height",
@@ -482,6 +513,7 @@ private fun ExportBackgroundNote(status: String) {
 private fun ExportBottomBar(
     state: ExportUiState,
     estimatedBytes: Long,
+    freeBytes: Long,
     onExport: () -> Unit,
     onCancelExport: () -> Unit,
     onBack: () -> Unit,
@@ -562,11 +594,24 @@ private fun ExportBottomBar(
 
             else -> {
                 val settings = state.settings
+                val usable = (freeBytes - 16L * 1024L * 1024L).coerceAtLeast(0L)
+                val notEnoughRoom = freeBytes > 0L && estimatedBytes > usable
                 if (state.canExport) {
                     Text(
                         "${settings.resolution.label} · ${settings.fps} fps · ~${formatBytes(estimatedBytes)}",
                         style = TimecodeTypography.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                        color = TextTertiary,
+                        color = if (notEnoughRoom) com.cutedit.app.core.designsystem.Danger else TextTertiary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    )
+                }
+                if (notEnoughRoom) {
+                    Text(
+                        "Not enough free storage. Free some space, or export at 720p.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = com.cutedit.app.core.designsystem.Danger,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -576,7 +621,7 @@ private fun ExportBottomBar(
                 PrimaryButton(
                     text = "Export video",
                     icon = CutIcons.Download,
-                    enabled = state.canExport,
+                    enabled = state.canExport && !notEnoughRoom,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onExport,
                 )
@@ -591,6 +636,10 @@ private fun ExportSuccessCard(
     onOpen: () -> Unit,
     onShare: () -> Unit,
 ) {
+    var previewOpen by remember(result.shareUri) { mutableStateOf(false) }
+    if (previewOpen) {
+        ExportPreviewDialog(uri = result.shareUri, onDismiss = { previewOpen = false })
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -650,6 +699,12 @@ private fun ExportSuccessCard(
                 color = TextSecondary,
             )
         }
+        SecondaryButton(
+            text = "Preview in app",
+            icon = CutIcons.Movie,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { previewOpen = true },
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton(
                 text = "Open",
@@ -663,6 +718,54 @@ private fun ExportSuccessCard(
                 modifier = Modifier.weight(1f),
                 onClick = onShare,
             )
+        }
+    }
+}
+
+/** Plays the encoded file itself, so the result can be checked before leaving CutEdit. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun ExportPreviewDialog(uri: Uri, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            val context = LocalContext.current
+            val player = remember(uri) {
+                ExoPlayer.Builder(context).build().apply {
+                    setMediaItem(MediaItem.fromUri(uri))
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    prepare()
+                    playWhenReady = true
+                }
+            }
+            DisposableEffect(player) {
+                onDispose { player.release() }
+            }
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        this.player = player
+                        useController = true
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "Close preview",
+                    tint = Color.White,
+                )
+            }
         }
     }
 }
@@ -686,14 +789,4 @@ private fun shareVideo(context: Context, uri: Uri, onError: (String) -> Unit) {
     }
     runCatching { context.startActivity(Intent.createChooser(intent, "Share export")) }
         .onFailure { onError("No app on this device can share the exported video.") }
-}
-
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 MB"
-    val megabytes = bytes / (1024.0 * 1024.0)
-    return if (megabytes >= 1000) {
-        String.format(Locale.US, "%.1f GB", megabytes / 1024.0)
-    } else {
-        String.format(Locale.US, "%.1f MB", megabytes)
-    }
 }

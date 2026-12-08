@@ -56,6 +56,14 @@ import kotlinx.coroutines.withContext
  * static effects for timed overlays and fades. Audio tracks are mixed by adding one composition
  * sequence per track with silence gaps for their timeline offsets.
  */
+/** Encoder-side failures that can mean this device cannot encode true portrait H.264. */
+@OptIn(UnstableApi::class)
+internal fun shouldRetryPortrait(errorCode: Int?): Boolean = errorCode != null && errorCode in setOf(
+    ExportException.ERROR_CODE_ENCODER_INIT_FAILED,
+    ExportException.ERROR_CODE_ENCODING_FAILED,
+    ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED,
+)
+
 @OptIn(UnstableApi::class)
 class Media3VideoExporter(private val context: Context) : VideoExporter {
 
@@ -92,99 +100,138 @@ class Media3VideoExporter(private val context: Context) : VideoExporter {
             )
         }
 
-        val completion = CompletableDeferred<ExportOutcome>()
-        pending = completion
         val bitmapCache = mutableMapOf<String, RenderedOverlay?>()
         val composition = runCatching { buildComposition(plan, project, bitmapCache) }
             .getOrElse { error ->
-                pending = null
                 return@withContext ExportOutcome.Failure(
                     "The export could not be prepared: ${error.message ?: "unknown problem"}",
                     error,
                 )
             }
+        val scope = this
 
-        val transformer = Transformer.Builder(context)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setEncoderFactory(
-                DefaultEncoderFactory.Builder(context)
-                    .setRequestedVideoEncoderSettings(
-                        VideoEncoderSettings.Builder()
-                            .setBitrate(plan.bitrate)
-                            .build(),
-                    )
-                    .build(),
-            )
-            .setListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    val file = File(outputPath)
-                    if (!file.exists() || file.length() <= 0L) {
+        suspend fun runAttempt(encodePortrait: Boolean): ExportOutcome {
+            val completion = CompletableDeferred<ExportOutcome>()
+            pending = completion
+            val transformer = Transformer.Builder(context)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                // Without this Transformer encodes portrait output as landscape frames plus a 90°
+                // rotation matrix. That plays correctly in most players but several sharing targets
+                // and desktop tools ignore the matrix, so vertical projects are encoded 1080x1920.
+                .setPortraitEncodingEnabled(encodePortrait)
+                .setEncoderFactory(
+                    DefaultEncoderFactory.Builder(context)
+                        .setRequestedVideoEncoderSettings(
+                            VideoEncoderSettings.Builder()
+                                .setBitrate(plan.bitrate)
+                                .build(),
+                        )
+                        .build(),
+                )
+                .setListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        val file = File(outputPath)
+                        if (!file.exists() || file.length() <= 0L) {
+                            completion.complete(
+                                ExportOutcome.Failure(
+                                    "The encoder finished but the video file is empty. " +
+                                        "Check free storage and try again.",
+                                ),
+                            )
+                            return
+                        }
                         completion.complete(
-                            ExportOutcome.Failure(
-                                "The encoder finished but the video file is empty. " +
-                                    "Check free storage and try again.",
+                            ExportOutcome.Success(
+                                filePath = outputPath,
+                                durationMs = exportResult.durationMs.takeIf { it > 0 }
+                                    ?: plan.durationMs,
+                                sizeBytes = file.length(),
+                                warnings = plan.warnings,
                             ),
                         )
-                        return
                     }
-                    completion.complete(
-                        ExportOutcome.Success(
-                            filePath = outputPath,
-                            durationMs = exportResult.durationMs.takeIf { it > 0 } ?: plan.durationMs,
-                            sizeBytes = file.length(),
-                            warnings = plan.warnings,
-                        ),
-                    )
-                }
 
-                override fun onError(
-                    composition: Composition,
-                    exportResult: ExportResult,
-                    exportException: ExportException,
-                ) {
-                    Log.w(TAG, "Export failed with code ${exportException.errorCode}", exportException)
-                    completion.complete(
-                        ExportOutcome.Failure(
-                            ExportErrorMessages.forCode(
-                                exportException.errorCode,
-                                exportException.message,
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException,
+                    ) {
+                        Log.w(TAG, "Export failed with code ${exportException.errorCode}", exportException)
+                        completion.complete(
+                            ExportOutcome.Failure(
+                                ExportErrorMessages.forCode(
+                                    exportException.errorCode,
+                                    exportException.message,
+                                ),
+                                exportException,
                             ),
-                            exportException,
-                        ),
-                    )
+                        )
+                    }
+                })
+                .build()
+            activeTransformer = transformer
+
+            try {
+                transformer.start(composition, outputPath)
+                val progressJob = scope.launch {
+                    val holder = ProgressHolder()
+                    while (!completion.isCompleted) {
+                        if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                            onProgress((holder.progress / 100f).coerceIn(0f, 1f))
+                        }
+                        delay(250)
+                    }
                 }
-            })
-            .build()
-        activeTransformer = transformer
+                val outcome = completion.await()
+                progressJob.cancel()
+                when (outcome) {
+                    is ExportOutcome.Success -> onProgress(1f)
+                    else -> runCatching { outputFile.delete() }
+                }
+                return outcome
+            } catch (error: Exception) {
+                runCatching { outputFile.delete() }
+                return ExportOutcome.Failure(
+                    "The export could not be started. ${error.message ?: ""}".trim(),
+                    error,
+                )
+            } finally {
+                activeTransformer = null
+                pending = null
+            }
+        }
 
         try {
-            transformer.start(composition, outputPath)
-            val progressJob = launch {
-                val holder = ProgressHolder()
-                while (!completion.isCompleted) {
-                    if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
-                        onProgress((holder.progress / 100f).coerceIn(0f, 1f))
-                    }
-                    delay(250)
-                }
+            val wantsPortrait = plan.height > plan.width
+            val first = runAttempt(encodePortrait = wantsPortrait)
+            var usedFallback = false
+            val outcome = if (
+                wantsPortrait &&
+                first is ExportOutcome.Failure &&
+                shouldRetryPortrait((first.cause as? ExportException)?.errorCode)
+            ) {
+                // Some encoders only advertise landscape H.264 sizes. Retry once with Transformer's
+                // widely-supported landscape + display-matrix mode rather than failing the export.
+                Log.w(TAG, "Portrait encoding failed; retrying with rotation metadata", first.cause)
+                usedFallback = true
+                onProgress(0f)
+                runCatching { outputFile.delete() }
+                runAttempt(encodePortrait = false)
+            } else {
+                first
             }
-            val outcome = completion.await()
-            progressJob.cancel()
-            when (outcome) {
-                is ExportOutcome.Success -> onProgress(1f)
-                else -> runCatching { outputFile.delete() }
+            if (outcome is ExportOutcome.Success && usedFallback) {
+                outcome.copy(
+                    warnings = (
+                        outcome.warnings + "This device's encoder could not write a true portrait file, " +
+                            "so the MP4 uses a 90° rotation flag. Most players still show it upright."
+                        ).distinct(),
+                )
+            } else {
+                outcome
             }
-            outcome
-        } catch (error: Exception) {
-            runCatching { outputFile.delete() }
-            ExportOutcome.Failure(
-                "The export could not be started. ${error.message ?: ""}".trim(),
-                error,
-            )
         } finally {
-            activeTransformer = null
-            pending = null
             // The composition may still release its overlay textures after completion; let GC reclaim
             // the tight bitmaps instead of recycling a bitmap Media3 could still reference.
             bitmapCache.clear()

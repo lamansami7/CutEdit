@@ -4,6 +4,9 @@ import com.cutedit.app.core.common.newId
 import com.cutedit.app.domain.model.ExportSettings
 import com.cutedit.app.domain.model.Project
 import com.cutedit.app.domain.model.ProjectAspect
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object ProjectFactory {
     fun empty(
@@ -20,8 +23,11 @@ object ProjectFactory {
         exportSettings = exportSettings,
     )
 
-    fun defaultName(now: Long = System.currentTimeMillis()): String {
-        val formatter = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
-        return "Project · ${formatter.format(java.util.Date(now))}"
+    fun defaultName(now: Long = System.currentTimeMillis()): String = datedName("Project", now)
+
+    /** "Neon Pulse · 7 Dec" — a dated name keeps template projects distinguishable. */
+    fun datedName(base: String, now: Long = System.currentTimeMillis()): String {
+        val formatter = SimpleDateFormat("d MMM", Locale.getDefault())
+        return "$base · ${formatter.format(Date(now))}"
     }
 }

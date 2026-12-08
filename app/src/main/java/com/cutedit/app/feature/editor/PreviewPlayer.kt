@@ -1,6 +1,7 @@
 package com.cutedit.app.feature.editor
 
 import android.content.Context
+import android.util.Log
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -57,7 +58,7 @@ class PreviewPlayer(private val context: Context) {
     private var previewAudioJob: Job? = null
 
     var onClipEnded: (() -> Unit)? = null
-    var onPlayerError: ((String) -> Unit)? = null
+    var onPlayerError: (() -> Unit)? = null
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -65,7 +66,8 @@ class PreviewPlayer(private val context: Context) {
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-            onPlayerError?.invoke(error.message ?: "This video could not be played.")
+            Log.w("PreviewPlayer", "Preview playback failed", error)
+            onPlayerError?.invoke()
         }
     }
 

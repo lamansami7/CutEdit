@@ -59,6 +59,7 @@ import com.cutedit.app.core.designsystem.PrimaryButton
 import com.cutedit.app.core.designsystem.SecondaryButton
 import com.cutedit.app.core.designsystem.SegmentedRows
 import com.cutedit.app.core.designsystem.Signal
+import com.cutedit.app.core.designsystem.SignalSoft
 import com.cutedit.app.core.designsystem.SurfaceThree
 import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextPrimary
@@ -75,6 +76,7 @@ import com.cutedit.app.domain.model.Project
 import com.cutedit.app.domain.model.TextOverlay
 import com.cutedit.app.domain.model.TransitionType
 import com.cutedit.app.domain.model.VideoClip
+import com.cutedit.app.domain.music.MusicCatalog
 import com.cutedit.app.domain.timeline.TimelineCalculator
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -104,6 +106,7 @@ fun EditorToolPanel(
     viewModel: EditorViewModel,
     onClose: () -> Unit,
     onPickAudio: () -> Unit,
+    onOpenMusicLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val clip = state.selectedClip
@@ -135,7 +138,7 @@ fun EditorToolPanel(
                 EditorTool.CROP -> CropPanel(clip, viewModel)
                 EditorTool.TRANSITION -> TransitionPanel(state, clip, viewModel)
                 EditorTool.TEXT -> TextPanel(state, viewModel)
-                EditorTool.AUDIO -> AudioPanel(state, viewModel, onPickAudio)
+                EditorTool.AUDIO -> AudioPanel(state, viewModel, onPickAudio, onOpenMusicLibrary)
                 EditorTool.NONE -> Unit
             }
         }
@@ -613,17 +616,24 @@ private fun AudioPanel(
     state: EditorUiState,
     viewModel: EditorViewModel,
     onPickAudio: () -> Unit,
+    onOpenMusicLibrary: () -> Unit,
 ) {
     val audio = state.selectedAudio
     val project = state.project ?: return
+    SoundLibraryBanner(onOpenMusicLibrary)
     ImportAudioButton(state.isImportingAudio, onPickAudio)
     if (audio == null) {
         SectionTitle("Tracks", "${project.audioClips.size}")
         if (project.audioClips.isEmpty()) {
-            EmptyPanel("Add music or a voice-over from your phone. Audio stays on its own lane and plays with the video.")
+            EmptyPanel("Browse the sound library for music, or add a voice-over from your phone. Audio gets its own lane and plays with the video.")
         } else {
             project.audioClips.forEach { item ->
-                AudioLayerRow(item, onSelect = { viewModel.selectAudio(item.id) }, onDelete = { viewModel.deleteAudio(item.id) })
+                AudioLayerRow(
+                    audio = item,
+                    title = project.asset(item.assetId)?.displayName ?: "Audio clip",
+                    onSelect = { viewModel.selectAudio(item.id) },
+                    onDelete = { viewModel.deleteAudio(item.id) },
+                )
             }
         }
         return
@@ -715,8 +725,50 @@ private fun AudioPanel(
 }
 
 @Composable
+private fun SoundLibraryBanner(onOpenMusicLibrary: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(SignalSoft, SurfaceThree)))
+            .clickable(onClick = onOpenMusicLibrary)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Signal.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(CutIcons.Music, contentDescription = null, tint = Signal, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "CutEdit sound library",
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+            )
+            Text(
+                "${MusicCatalog.tracks.size} original tracks · free to use",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextTertiary,
+            )
+        }
+        Icon(
+            CutIcons.ChevronRight,
+            contentDescription = null,
+            tint = Signal,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
 private fun ImportAudioButton(importing: Boolean, onPickAudio: () -> Unit) {
-    PrimaryButton(
+    SecondaryButton(
         text = if (importing) "Importing…" else "Add audio from phone",
         icon = CutIcons.Music,
         enabled = !importing,
@@ -736,7 +788,12 @@ private fun ImportAudioButton(importing: Boolean, onPickAudio: () -> Unit) {
 }
 
 @Composable
-private fun AudioLayerRow(audio: AudioClip, onSelect: () -> Unit, onDelete: () -> Unit) {
+private fun AudioLayerRow(
+    audio: AudioClip,
+    title: String,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -749,7 +806,13 @@ private fun AudioLayerRow(audio: AudioClip, onSelect: () -> Unit, onDelete: () -
         Icon(CutIcons.GraphicEq, contentDescription = null, tint = AudioLaneAccent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text("Audio clip", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 "${formatTimecode(audio.timelineStartMs)} · ${formatTimecode(audio.durationMs)}",
                 style = MaterialTheme.typography.labelSmall,
@@ -965,7 +1028,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Ink,
+                checkedThumbColor = TextPrimary,
                 checkedTrackColor = Signal,
                 uncheckedThumbColor = TextTertiary,
                 uncheckedTrackColor = SurfaceThree,

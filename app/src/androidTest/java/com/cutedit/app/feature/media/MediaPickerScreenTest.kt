@@ -34,7 +34,9 @@ class MediaPickerScreenTest {
                     onToggleSelection = {},
                     onRemoveSelection = {},
                     onImport = {},
+                    onAspectSelected = {},
                     onDismissError = {},
+                    onDismissNotice = {},
                     onContinueAfterPartialFailure = {},
                 )
             }
@@ -59,7 +61,9 @@ class MediaPickerScreenTest {
                     onToggleSelection = {},
                     onRemoveSelection = {},
                     onImport = {},
+                    onAspectSelected = {},
                     onDismissError = {},
+                    onDismissNotice = {},
                     onContinueAfterPartialFailure = {},
                 )
             }

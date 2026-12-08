@@ -88,8 +88,8 @@ import kotlin.math.roundToLong
 private val RulerHeight = 24.dp
 private val VideoLaneHeight = 54.dp
 private val AudioLaneHeight = 30.dp
-private val TextLaneHeight = 26.dp
-private val LaneGap = 4.dp
+private val TextLaneHeight = 30.dp
+private val LaneGap = 5.dp
 private const val BASE_DP_PER_SECOND = 62f
 private val StartPadding = 12.dp
 private val TimelineBodyHeight = RulerHeight + VideoLaneHeight + LaneGap * 2 + AudioLaneHeight + TextLaneHeight + 6.dp
@@ -551,7 +551,15 @@ private fun ClipBlock(
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(horizontal = 5.dp, vertical = 4.dp),
+                        .padding(
+                            start = if (selected) 16.dp else 5.dp,
+                            end = 5.dp,
+                            top = 4.dp,
+                            bottom = 4.dp,
+                        )
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -559,7 +567,7 @@ private fun ClipBlock(
                         Icon(CutIcons.Image, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(10.dp))
                     }
                     Text(
-                        clipLabel(asset?.displayName, clip, placement.index),
+                        clipLabel(asset?.displayName, placement.index),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextPrimary,
                         maxLines = 1,
@@ -574,7 +582,7 @@ private fun ClipBlock(
                     color = TextPrimary,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 4.dp, bottom = 3.dp)
+                        .padding(start = if (selected) 16.dp else 4.dp, bottom = 3.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(Color.Black.copy(alpha = 0.55f))
                         .padding(horizontal = 3.dp, vertical = 1.dp),
@@ -584,7 +592,7 @@ private fun ClipBlock(
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp),
+                        .padding(start = 4.dp, end = if (selected) 16.dp else 4.dp, top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     if (clip.speed != 1f) Badge("${trimSpeed(clip.speed)}×", Signal)
@@ -680,6 +688,7 @@ private fun AudioLane(
         project.audioClips.forEach { audio ->
             AudioBlock(
                 audio = audio,
+                title = project.asset(audio.assetId)?.displayName ?: "Music",
                 selected = state.selectedAudioId == audio.id,
                 pxPerMs = pxPerMs,
                 onSelect = { onSelectAudio(audio.id) },
@@ -692,6 +701,7 @@ private fun AudioLane(
 @Composable
 private fun AudioBlock(
     audio: AudioClip,
+    title: String,
     selected: Boolean,
     pxPerMs: Float,
     onSelect: () -> Unit,
@@ -730,7 +740,7 @@ private fun AudioBlock(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Icon(CutIcons.GraphicEq, contentDescription = null, tint = AudioLaneAccent, modifier = Modifier.size(10.dp))
             Text(
-                text = "Music",
+                text = title,
                 style = MaterialTheme.typography.labelSmall,
                 color = TextPrimary,
                 maxLines = 1,
@@ -894,7 +904,7 @@ private fun PlayheadOverlay(
 private fun trimSpeed(speed: Float): String =
     if (speed == speed.toInt().toFloat()) speed.toInt().toString() else String.format(Locale.US, "%.2f", speed)
 
-private fun clipLabel(name: String?, clip: VideoClip, index: Int): String {
+private fun clipLabel(name: String?, index: Int): String {
     val base = name?.substringBeforeLast('.')?.take(16)
-    return if (base.isNullOrBlank()) "Clip ${index + 1}" else base
+    return if (base.isNullOrBlank() || base.all(Char::isDigit)) "Clip ${index + 1}" else base
 }

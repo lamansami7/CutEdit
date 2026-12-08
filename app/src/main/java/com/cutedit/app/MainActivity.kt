@@ -7,7 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.cutedit.app.core.designsystem.CutEditTheme
-import com.cutedit.app.navigation.CutEditNavHost
+import com.cutedit.app.feature.shell.CutEditRoot
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             CutEditTheme {
-                CutEditNavHost(container = (application as CutEditApp).container)
+                CutEditRoot(container = (application as CutEditApp).container)
             }
         }
     }

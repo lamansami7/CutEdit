@@ -8,6 +8,7 @@ enum class ProjectAspect(val label: String, val ratio: Float) {
     PORTRAIT_9_16("9:16", 9f / 16f),
     SQUARE_1_1("1:1", 1f),
     PORTRAIT_4_5("4:5", 4f / 5f),
+    PORTRAIT_3_4("3:4", 3f / 4f),
 }
 
 enum class FilterPreset(val label: String) {

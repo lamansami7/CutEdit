@@ -2,6 +2,9 @@ package com.cutedit.app.feature.home
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,9 +30,12 @@ class HomeScreenTest {
                 HomeScreen(
                     state = HomeUiState(isLoading = false),
                     onNewProject = { newProjectClicks++ },
+                    onPreviewTemplate = {},
                     onOpenProject = {},
+                    onOpenProjects = {},
+                    onSearchProjects = {},
+                    onOpenTemplates = {},
                     onOpenSettings = {},
-                    onQueryChange = {},
                     onRequestRename = {},
                     onRequestDelete = {},
                     onConfirmRename = {},
@@ -66,9 +72,12 @@ class HomeScreenTest {
                         filteredProjects = listOf(summary),
                     ),
                     onNewProject = {},
+                    onPreviewTemplate = {},
                     onOpenProject = { opened = it },
+                    onOpenProjects = {},
+                    onSearchProjects = {},
+                    onOpenTemplates = {},
                     onOpenSettings = {},
-                    onQueryChange = {},
                     onRequestRename = {},
                     onRequestDelete = {},
                     onConfirmRename = {},
@@ -80,7 +89,9 @@ class HomeScreenTest {
             }
         }
 
-        compose.onNodeWithText("Holiday cut").assertIsDisplayed()
+        // The latest project appears twice on Home: in the continue-editing hero and in
+        // the recent carousel. Both are the same project, so assert on the first match.
+        compose.onAllNodesWithText("Holiday cut").onFirst().assertIsDisplayed()
         compose.onNodeWithTag("project_card_project-42").performClick()
 
         compose.runOnIdle { assertTrue(opened == "project-42") }
@@ -94,9 +105,12 @@ class HomeScreenTest {
                 HomeScreen(
                     state = HomeUiState(isLoading = false),
                     onNewProject = {},
+                    onPreviewTemplate = {},
                     onOpenProject = {},
+                    onOpenProjects = {},
+                    onSearchProjects = {},
+                    onOpenTemplates = {},
                     onOpenSettings = { settingsClicks++ },
-                    onQueryChange = {},
                     onRequestRename = {},
                     onRequestDelete = {},
                     onConfirmRename = {},
@@ -110,5 +124,34 @@ class HomeScreenTest {
 
         compose.onNodeWithTag("settings_button").performClick()
         compose.runOnIdle { assertTrue(settingsClicks == 1) }
+    }
+
+    @Test
+    fun searchButtonOpensProjectsSearch() {
+        var searchClicks = 0
+        compose.setContent {
+            CutEditTheme {
+                HomeScreen(
+                    state = HomeUiState(isLoading = false),
+                    onNewProject = {},
+                    onPreviewTemplate = {},
+                    onOpenProject = {},
+                    onOpenProjects = {},
+                    onSearchProjects = { searchClicks++ },
+                    onOpenTemplates = {},
+                    onOpenSettings = {},
+                    onRequestRename = {},
+                    onRequestDelete = {},
+                    onConfirmRename = {},
+                    onConfirmDelete = {},
+                    onDuplicate = {},
+                    onDismissDialogs = {},
+                    onDismissError = {},
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Search projects").performClick()
+        compose.runOnIdle { assertTrue(searchClicks == 1) }
     }
 }

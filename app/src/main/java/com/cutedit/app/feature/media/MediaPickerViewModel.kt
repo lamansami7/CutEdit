@@ -10,9 +10,13 @@ import com.cutedit.app.domain.model.ExportSettings
 import com.cutedit.app.domain.model.MediaAsset
 import com.cutedit.app.domain.model.Project
 import com.cutedit.app.domain.model.ProjectAspect
+import com.cutedit.app.domain.music.MusicCatalog
 import com.cutedit.app.domain.repository.MediaRepository
 import com.cutedit.app.domain.repository.ProjectRepository
 import com.cutedit.app.domain.repository.SettingsRepository
+import com.cutedit.app.domain.template.TemplateCatalog
+import com.cutedit.app.domain.template.TemplateComposer
+import com.cutedit.app.domain.template.TemplateSpec
 import com.cutedit.app.domain.timeline.TimelineCalculator
 import com.cutedit.app.domain.usecase.EditProjectUseCases
 import com.cutedit.app.domain.usecase.ProjectFactory
@@ -55,6 +59,9 @@ data class MediaPickerUiState(
     val isAddMode: Boolean = false,
     val doneProjectId: String? = null,
     val partialFailure: String? = null,
+    val template: TemplateSpec? = null,
+    val aspect: ProjectAspect = ProjectAspect.LANDSCAPE_16_9,
+    val maxSelection: Int = 30,
 ) {
     val selectedDurationMs: Long get() = selected.sumOf { it.timelineDurationMs }
     val canImport: Boolean
@@ -67,18 +74,26 @@ class MediaPickerViewModel(
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
     private val editUseCases: EditProjectUseCases,
+    templateId: String? = null,
+    initialTab: Int = 0,
 ) : ViewModel() {
+
+    private val template: TemplateSpec? = TemplateCatalog.find(templateId)
 
     private val _uiState = MutableStateFlow(
         MediaPickerUiState(
             isAddMode = existingProjectId != null,
             isLoadingProject = existingProjectId != null,
+            tab = initialTab.coerceIn(0, 1),
+            template = template,
+            aspect = template?.aspect ?: ProjectAspect.LANDSCAPE_16_9,
+            maxSelection = template?.maxSlots ?: MAX_SELECTION,
         ),
     )
     val uiState: StateFlow<MediaPickerUiState> = _uiState.asStateFlow()
 
     private var baseProject: Project? = null
-    private var permissionRefreshRequested = false
+    private var aspectChosen = template != null
 
     init {
         if (existingProjectId != null) {
@@ -93,11 +108,18 @@ class MediaPickerViewModel(
                     )
                 }
             }
+        } else {
+            // Only pre-fill the canvas while the user has not picked one themselves.
+            viewModelScope.launch {
+                val settings = runCatching { settingsRepository.settings.first() }.getOrDefault(AppSettings())
+                if (!aspectChosen) {
+                    _uiState.update { it.copy(aspect = settings.defaultAspect) }
+                }
+            }
         }
     }
 
     fun refreshLibrary(canRead: Boolean) {
-        permissionRefreshRequested = true
         if (!canRead) {
             _uiState.update { it.copy(hasPermission = false, isLoadingLibrary = false) }
             return
@@ -123,15 +145,29 @@ class MediaPickerViewModel(
         _uiState.update { it.copy(tab = index.coerceIn(0, 1)) }
     }
 
+    fun selectAspect(aspect: ProjectAspect) {
+        aspectChosen = true
+        _uiState.update { it.copy(aspect = aspect) }
+    }
+
     fun toggleSelection(media: DeviceMedia) {
-        val selected = _uiState.value.selected
+        val state = _uiState.value
+        val selected = state.selected
         val existing = selected.firstOrNull { it.uri == media.uri }
         if (existing != null) {
-            _uiState.update { state -> state.copy(selected = state.selected.filterNot { it.uri == media.uri }) }
+            _uiState.update { it.copy(selected = it.selected.filterNot { item -> item.uri == media.uri }) }
             return
         }
-        if (selected.size >= MAX_SELECTION) {
-            _uiState.update { it.copy(error = "You can add up to $MAX_SELECTION items at once.") }
+        if (selected.size >= state.maxSelection) {
+            _uiState.update {
+                it.copy(
+                    error = if (state.template != null) {
+                        "This template has ${state.maxSelection} slots. Remove a clip first."
+                    } else {
+                        "You can add up to ${state.maxSelection} items at once."
+                    },
+                )
+            }
             return
         }
         val item = SelectedMedia(
@@ -142,7 +178,7 @@ class MediaPickerViewModel(
             width = media.width,
             height = media.height,
         )
-        _uiState.update { state -> state.copy(selected = state.selected + item, error = null) }
+        _uiState.update { it.copy(selected = it.selected + item, error = null) }
     }
 
     fun addPickedUris(uris: List<Uri>) {
@@ -151,7 +187,7 @@ class MediaPickerViewModel(
             _uiState.update { it.copy(isAddingPicked = true, error = null) }
             val additions = mutableListOf<SelectedMedia>()
             val failures = mutableListOf<String>()
-            uris.take(MAX_SELECTION).forEach { uri ->
+            uris.take(_uiState.value.maxSelection).forEach { uri ->
                 val probe = runCatching { mediaRepository.probe(uri) }.getOrNull()
                 if (probe == null || probe.kind == com.cutedit.app.domain.model.MediaKind.AUDIO) {
                     failures += probe?.displayName ?: "One picked file"
@@ -168,13 +204,15 @@ class MediaPickerViewModel(
                     height = probe.height,
                 )
             }
-            val available = (MAX_SELECTION - _uiState.value.selected.size).coerceAtLeast(0)
+            val available = (_uiState.value.maxSelection - _uiState.value.selected.size).coerceAtLeast(0)
             _uiState.update {
                 it.copy(
                     selected = it.selected + additions.take(available),
                     isAddingPicked = false,
                     error = if (failures.isNotEmpty()) {
                         "Couldn't read: ${failures.distinct().joinToString(", ").take(120)}"
+                    } else if (additions.size > available) {
+                        "Only $available more clips fit in this project."
                     } else null,
                 )
             }
@@ -216,7 +254,7 @@ class MediaPickerViewModel(
         }
         viewModelScope.launch {
             _uiState.update {
-                it.copy(isImporting = true, importLabel = "Preparing project…", error = null)
+                it.copy(isImporting = true, importLabel = "Preparing project…", error = null, notice = null)
             }
             try {
                 val settings = runCatching { settingsRepository.settings.first() }
@@ -244,25 +282,43 @@ class MediaPickerViewModel(
                     }
                     return@launch
                 }
+                var templateNotice: String? = null
                 val projectId = if (baseProject == null) {
-                    val aspect = if (imported.first().height > imported.first().width) {
-                        ProjectAspect.PORTRAIT_9_16
-                    } else {
-                        ProjectAspect.LANDSCAPE_16_9
-                    }
                     val clips = imported.map { asset ->
                         TimelineCalculator.clipForAsset(asset.id, asset.kind, asset.durationMs, newId())
                     }
-                    val project = ProjectFactory.empty(
-                        name = ProjectFactory.defaultName(),
-                        aspect = aspect,
+                    val base = ProjectFactory.empty(
+                        name = template?.let { ProjectFactory.datedName(it.name) }
+                            ?: ProjectFactory.defaultName(),
+                        aspect = state.aspect,
                         exportSettings = ExportSettings(
                             resolution = settings.defaultResolution,
                             fps = settings.defaultFps,
+                            quality = settings.defaultQuality,
                         ),
                     ).copy(id = targetProjectId, assets = imported, clips = clips)
-                    projectRepository.createProject(project)
-                    project.id
+
+                    val composed = if (template != null) {
+                        val musicAsset = template.musicTrackId?.let { trackId ->
+                            val track = MusicCatalog.track(trackId)
+                            if (track == null) {
+                                templateNotice = "The template's soundtrack is missing from this build."
+                                null
+                            } else {
+                                mediaRepository.importPackagedAudio(track.assetPath, track.title, targetProjectId)
+                                    .onFailure {
+                                        templateNotice = "The template was applied without its soundtrack. " +
+                                            "You can add music from the sound library."
+                                    }
+                                    .getOrNull()
+                            }
+                        }
+                        TemplateComposer.compose(base, template, musicAsset)
+                    } else {
+                        base
+                    }
+                    projectRepository.createProject(composed)
+                    composed.id
                 } else {
                     val current = baseProject ?: throw IOException("Project is no longer available.")
                     val updated = editUseCases.addAssets(current, imported)
@@ -275,6 +331,7 @@ class MediaPickerViewModel(
                         isImporting = false,
                         importLabel = "",
                         doneProjectId = projectId,
+                        notice = templateNotice,
                         partialFailure = if (failures.isNotEmpty()) {
                             "${failures.size} file${if (failures.size == 1) "" else "s"} couldn't be read and " +
                                 "will be skipped."
@@ -291,8 +348,6 @@ class MediaPickerViewModel(
             }
         }
     }
-
-    fun canReadLibrary(): Boolean = permissionRefreshRequested
 
     private companion object {
         const val MAX_SELECTION = 30

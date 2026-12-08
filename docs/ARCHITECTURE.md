@@ -23,8 +23,13 @@ Data (Room, DataStore, private media files, Media3 Transformer)
 - **data** owns Room entities and mappers, private media copies, settings and the Media3 export engine.
 - **feature** owns screen state and user actions. ViewModels never touch Views, and Composables never
   perform persistence.
-- **navigation** wires routes and ViewModel factories. `home`, `media/new`, `media/add/{id}`,
-  `editor/{id}`, `export/{id}` and `settings` are separate destinations.
+- **navigation** wires routes and ViewModel factories. `main` hosts the five-destination shell;
+  `media/new?template=&tab=`, `media/add/{id}`, `template/{id}`, `editor/{id}`, `export/{id}`,
+  `music` and `help` are separate destinations. The recipe preview, editor, picker, export,
+  library and help are full-screen so the shell bar never competes with their chrome, and the
+  preview uses the activity window so the system navigation bar stays dark.
+- **Root gate**: `CutEditRoot` reads the onboarding flag from DataStore and shows either the
+  first-run intro or the nav host. A failed preference write still continues the session.
 
 ## Domain model
 
@@ -52,6 +57,27 @@ second copy of timeline positions to drift out of sync.
 Audio and text are overlay tracks with absolute timeline times. They can start anywhere and are clipped
 to the project duration by the playback/export planners.
 
+## Templates and project creation
+
+`domain/template/Templates.kt` holds two things:
+
+- `TemplateCatalog`, a list of original recipes. Each recipe declares a canvas, a per-clip slot,
+  a maximum slot count, a soundtrack id from the packaged catalogue, a grade, a transition, a
+  generated cover style/palette and styled text layers.
+- `TemplateComposer`, a pure function `(Project, TemplateSpec, MediaAsset?) -> Project`. It trims
+  each imported clip to the slot (never past the source duration), applies the grade and incoming
+  transition, clamps text timings to the resulting duration, and attaches the copied soundtrack as a
+  normal `AudioClip`.
+
+The media picker owns the whole creation transaction because it already owns import. It copies the
+chosen visual files into `files/media/<projectId>/`, copies the packaged track through
+`MediaRepository.importPackagedAudio`, composes the project and inserts one Room row. If the
+soundtrack copy ever fails, the project is still created and the picker reports the omission rather
+than claiming a silent success.
+
+The canvas is chosen before import (template canvas or the user's chip selection), so a project never
+has to be re-framed after clips exist.
+
 ## Editing and persistence
 
 `EditProjectUseCases` is the only place where project edits are defined. Every operation returns a new
@@ -64,8 +90,13 @@ to the project duration by the playback/export planners.
   fallback.
 - Project snapshots deliberately keep imported source files even when a clip is removed, because undo
   can restore that clip. Files are deleted only with the project.
-- DataStore stores preferences. Export settings are persisted per project and merged carefully so an
-  export-screen change is not overwritten by an older editor snapshot.
+- DataStore stores preferences: editor toggles, default canvas/export preset, onboarding flag.
+  Export settings are persisted per project and merged carefully so an export-screen change is not
+  overwritten by an older editor snapshot.
+- Settings measures storage on `Dispatchers.IO` with `StatFs` and a bounded directory walk. "Clear
+  cache" deletes only `cacheDir` children; project media, thumbnails used by project cards and
+  exports are untouched.
+- `allowBackup=false` keeps Android from copying app data into a cloud backup.
 
 ## Preview and playback
 
@@ -103,9 +134,13 @@ tracks.
    (`ToInt16PcmAudioProcessor` + `ChannelMixingAudioProcessor`) so Transformer's sequence track rules
    hold for mixed photo/video projects. `experimentalSetForceAudioTrack` fills photo-only or muted
    stretches with silence and guarantees an AAC audio track. Gain, fades and speed processors run on
-   that normalized signal.
-5. `Media3VideoExporter` drives `Transformer` with H.264/AAC encoders and reports progress. It checks
-   that a non-empty file exists before reporting success; failures delete partial output.
+   that normalized signal. Tracks from the built-in sound library are AAC/MP4 assets copied into the
+   project folder before import, so they enter this same pipeline as ordinary music files.
+5. `Media3VideoExporter` drives `Transformer` with H.264/AAC encoders and reports progress. Portrait
+   plans set `setPortraitEncodingEnabled(true)`, so vertical output is genuinely 1080 × 1920 instead of
+   landscape frames plus a 90° display matrix that some desktop tools and upload targets ignore. The
+   exporter checks that a non-empty file exists before reporting success; failures delete partial
+   output.
 6. `ExportViewModel` publishes the completed file to `MediaStore.Movies/CutEdit` on Android 10+, falls
    back to FileProvider sharing on older versions, and removes the duplicate app-private copy after a
    successful gallery publish.
@@ -133,7 +168,8 @@ tracks.
 
 ## Test strategy
 
-JVM tests cover the deterministic core: timeline placement/source mapping, all editing use cases, export
-planning/fade maths and Room mapping. Instrumented tests cover the real DAO save/load/delete flow and
-Compose smoke tests. There is no device in the build environment, so instrumented tests are compiled but
-not executed; this is called out in the README rather than reported as a pass.
+JVM tests cover the deterministic core: timeline placement/source mapping, all editing use cases,
+export planning/fade maths, Room mapping, the sound catalogue, the template catalogue and the pure
+template composer. Instrumented tests cover the real DAO save/load/delete flow and Compose smoke tests
+for Home and the picker. There is no device in the build environment, so instrumented tests are
+compiled but not executed; this is called out in the README rather than reported as a pass.

@@ -8,8 +8,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -64,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.cutedit.app.core.common.formatDurationShort
 import com.cutedit.app.core.common.formatTimecode
+import com.cutedit.app.core.designsystem.ChipPill
 import com.cutedit.app.core.designsystem.CutEditSnackbarHost
 import com.cutedit.app.core.designsystem.CutEditTopBar
 import com.cutedit.app.core.designsystem.CutIcons
@@ -86,6 +90,8 @@ import com.cutedit.app.core.designsystem.TextTertiary
 import com.cutedit.app.core.designsystem.Timecode
 import com.cutedit.app.core.media.MediaPermissions
 import com.cutedit.app.domain.model.DeviceMedia
+import com.cutedit.app.domain.model.ProjectAspect
+import com.cutedit.app.domain.template.TemplateSpec
 
 @Composable
 fun MediaPickerRoute(
@@ -119,9 +125,11 @@ fun MediaPickerRoute(
         }
     }
 
-    LaunchedEffect(state.doneProjectId) {
+    LaunchedEffect(state.doneProjectId, state.notice) {
         val id = state.doneProjectId
-        if (id != null && state.partialFailure == null) {
+        // Let a post-import notice (for example a missing template soundtrack) finish showing before
+        // the editor replaces this screen; clearing it re-runs this effect and navigates.
+        if (id != null && state.partialFailure == null && state.notice == null) {
             viewModel.consumeNavigation()
             onComplete(id)
         }
@@ -143,7 +151,9 @@ fun MediaPickerRoute(
         onToggleSelection = viewModel::toggleSelection,
         onRemoveSelection = viewModel::removeSelection,
         onImport = viewModel::startImport,
+        onAspectSelected = viewModel::selectAspect,
         onDismissError = viewModel::dismissError,
+        onDismissNotice = viewModel::dismissNotice,
         onContinueAfterPartialFailure = {
             val id = state.doneProjectId
             viewModel.consumeNavigation()
@@ -163,7 +173,9 @@ fun MediaPickerScreen(
     onToggleSelection: (DeviceMedia) -> Unit,
     onRemoveSelection: (String) -> Unit,
     onImport: () -> Unit,
+    onAspectSelected: (ProjectAspect) -> Unit,
     onDismissError: () -> Unit,
+    onDismissNotice: () -> Unit,
     onContinueAfterPartialFailure: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -181,16 +193,23 @@ fun MediaPickerScreen(
         }
     }
 
+    LaunchedEffect(state.notice) {
+        state.notice?.let {
+            snackbarHostState.showSnackbar(it)
+            onDismissNotice()
+        }
+    }
+
     Scaffold(
         containerColor = Ink,
         snackbarHost = { CutEditSnackbarHost(snackbarHostState, Modifier.navigationBarsPadding()) },
         topBar = {
             CutEditTopBar(
                 title = if (state.isAddMode) "Add media" else "New project",
-                subtitle = if (state.isAddMode) {
-                    state.projectName.ifBlank { "Choose more clips" }
-                } else {
-                    "Choose clips for your timeline"
+                subtitle = when {
+                    state.isAddMode -> state.projectName.ifBlank { "Choose more clips" }
+                    state.template != null -> "Template · ${state.template.name}"
+                    else -> "Choose clips for your timeline"
                 },
                 onBack = onBack,
                 actions = {
@@ -223,6 +242,11 @@ fun MediaPickerScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            if (state.template != null) {
+                TemplateBanner(template = state.template)
+            } else if (!state.isAddMode) {
+                CanvasSelector(selected = state.aspect, onSelect = onAspectSelected)
+            }
             if (!hasAccess) {
                 PermissionPanel(
                     modifier = Modifier.fillMaxSize(),
@@ -347,7 +371,9 @@ private fun PickerTab(
     onClick: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
+            .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -409,9 +435,9 @@ private fun MediaGrid(
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
-        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxSize()
             .testTag("media_grid"),
@@ -651,10 +677,10 @@ private fun SelectionBar(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (state.selected.isEmpty()) {
-                        "Select clips to begin"
-                    } else {
-                        "${state.selected.size} selected"
+                    text = when {
+                        state.selected.isEmpty() -> "Select clips to begin"
+                        state.template != null -> "${state.selected.size} of ${state.maxSelection} slots filled"
+                        else -> "${state.selected.size} selected"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
@@ -674,7 +700,11 @@ private fun SelectionBar(
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "≈ ${formatDurationShort(state.selectedDurationMs)} · hold to preview",
+                            text = if (state.template != null) {
+                                "${state.template.slotSeconds}s per clip · trimmed to fit"
+                            } else {
+                                "≈ ${formatDurationShort(state.selectedDurationMs)} · hold to preview"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextTertiary,
                             maxLines = 1,
@@ -687,6 +717,8 @@ private fun SelectionBar(
             PrimaryButton(
                 text = if (state.selected.isEmpty()) {
                     "Add"
+                } else if (state.template != null) {
+                    "Use template"
                 } else if (state.isAddMode) {
                     "Add ${state.selected.size} clips"
                 } else {
@@ -732,6 +764,93 @@ private fun SelectedThumb(media: SelectedMedia, onRemove: () -> Unit) {
                 tint = TextPrimary,
                 modifier = Modifier.size(12.dp),
             )
+        }
+    }
+}
+
+/** Shows the recipe that will be applied after import, before any clips are chosen. */
+@Composable
+private fun TemplateBanner(template: TemplateSpec) {
+    val accent = Color(template.accent)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.20f), SurfaceOne)))
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(accent.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(CutIcons.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                template.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = buildString {
+                    append(template.aspect.label)
+                    append(" · ")
+                    append(template.durationLabel)
+                    template.musicTitle?.let { append(" · ") ; append(it) }
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = TextTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Clips are trimmed to ${template.slotSeconds}s. Text, music and grade stay editable.",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 2,
+            )
+        }
+    }
+}
+
+/** Canvas presets for a normal new project. Hidden when a template fixes the ratio. */
+@Composable
+private fun CanvasSelector(selected: ProjectAspect, onSelect: (ProjectAspect) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "CANVAS",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+            modifier = Modifier.padding(end = 10.dp),
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            ProjectAspect.entries.forEach { aspect ->
+                ChipPill(
+                    label = aspect.label,
+                    selected = aspect == selected,
+                    onClick = { onSelect(aspect) },
+                )
+            }
         }
     }
 }

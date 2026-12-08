@@ -31,8 +31,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -51,12 +55,15 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.cutedit.app.R
 import com.cutedit.app.core.common.formatTimecode
 import com.cutedit.app.core.designsystem.CutIcons
+import com.cutedit.app.core.designsystem.SecondaryButton
 import com.cutedit.app.core.designsystem.Signal
+import com.cutedit.app.core.designsystem.Violet
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
 import com.cutedit.app.core.designsystem.TextTertiary
@@ -80,11 +87,31 @@ fun PreviewPane(
     onTogglePlayback: () -> Unit,
     onSelectText: (String) -> Unit,
     onMoveText: (String, Float, Float) -> Unit,
+    onRetryPreview: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val project = state.project ?: return
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            // The stage is almost always taller than a 16:9 frame. A low-key cyan and
+            // violet wash gives that area depth instead of looking like dead space.
+            .drawBehind {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Signal.copy(alpha = 0.075f), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.46f),
+                        radius = size.width * 0.75f,
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Violet.copy(alpha = 0.05f), Color.Transparent),
+                        center = Offset(size.width * 0.12f, size.height * 0.86f),
+                        radius = size.width * 0.6f,
+                    ),
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         val aspect = project.aspect.ratio
@@ -102,13 +129,15 @@ fun PreviewPane(
         val missing = asset == null || asset.id in state.unavailableAssetIds
         val transition = state.transitionPreview
 
+        val previewShape = RoundedCornerShape(15.dp)
         Box(
             modifier = Modifier
                 .width(previewWidth)
                 .height(previewHeight)
-                .clip(RoundedCornerShape(14.dp))
+                .shadow(22.dp, previewShape)
+                .clip(previewShape)
                 .background(Color.Black)
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.10f), previewShape),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -133,11 +162,12 @@ fun PreviewPane(
             ) {
                 when {
                     missing || clip == null -> MissingPreview(message = "Media unavailable")
-                    clip.kind == MediaKind.IMAGE && asset != null -> {
+                    clip.kind == MediaKind.IMAGE -> {
+                        val imageAsset = requireNotNull(asset)
                         AsyncImage(
-                            model = asset.localPath?.takeIf { it.isNotBlank() }?.let(::File)
-                                ?: Uri.parse(asset.uri),
-                            contentDescription = asset.displayName,
+                            model = imageAsset.localPath?.takeIf { it.isNotBlank() }?.let(::File)
+                                ?: Uri.parse(imageAsset.uri),
+                            contentDescription = imageAsset.displayName,
                             contentScale = ContentScale.Crop,
                             colorFilter = imageColorFilter(clip),
                             modifier = Modifier
@@ -186,23 +216,43 @@ fun PreviewPane(
                 }
             }
 
-            if (!state.isPlaying) {
+            if (!state.isPlaying && !state.previewUnavailable) {
                 Box(
                     modifier = Modifier
                         .size(58.dp)
+                        .shadow(18.dp, CircleShape, ambientColor = Signal, spotColor = Signal)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF5CF5FF), Signal, Color(0xFF04A8BC))))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                         .clickable(onClick = onTogglePlayback),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Filled.PlayArrow,
                         contentDescription = "Play",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(30.dp),
+                        tint = com.cutedit.app.core.designsystem.Ink,
+                        modifier = Modifier.size(29.dp),
                     )
                 }
+            }
+
+            // A hairline progress bar makes scrubbing state readable even when the badge
+            // in the corner is unnoticed.
+            val duration = state.durationMs.coerceAtLeast(1L)
+            val progress = (state.playheadMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(Color.White.copy(alpha = 0.14f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(2.5.dp)
+                        .background(Signal),
+                )
             }
 
             if (asset != null && clip != null) {
@@ -237,6 +287,44 @@ fun PreviewPane(
                     PreviewBadge(text = formatTimecode(state.playheadMs))
                 }
             }
+
+            if (state.previewUnavailable) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            CutIcons.Image,
+                            contentDescription = null,
+                            tint = Signal,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Text(
+                            "Preview unavailable",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            "Your edit is safe. Try the preview again.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        SecondaryButton(
+                            text = "Try again",
+                            onClick = onRetryPreview,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -249,10 +337,11 @@ private fun PreviewBadge(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
-        color = TextPrimary.copy(alpha = 0.92f),
+        color = TextPrimary.copy(alpha = 0.94f),
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color.Black.copy(alpha = 0.5f))
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.52f))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

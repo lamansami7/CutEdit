@@ -212,6 +212,49 @@ class MediaRepositoryImpl(
     override suspend fun importAudio(uri: Uri, projectId: String): Result<MediaAsset> =
         importMedia(uri, projectId, requireAudio = true)
 
+    override suspend fun importPackagedAudio(
+        assetPath: String,
+        displayName: String,
+        projectId: String,
+    ): Result<MediaAsset> = withContext(ioDispatcher) {
+        val extension = assetPath.substringAfterLast('.', "m4a").lowercase()
+            .takeIf { it in KNOWN_EXTENSIONS } ?: "m4a"
+        val target = File(MediaStorage.projectMediaDir(context, projectId), "${newId()}.$extension")
+        try {
+            context.assets.open(assetPath).use { input ->
+                target.outputStream().use { output -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
+            }
+            if (!target.exists() || target.length() == 0L) {
+                target.delete()
+                return@withContext Result.failure(IOException("This track could not be copied."))
+            }
+            val fileUri = Uri.fromFile(target)
+            val verified = probe(fileUri)
+            if (verified == null || verified.durationMs <= 0L) {
+                target.delete()
+                return@withContext Result.failure(IOException("This track could not be read."))
+            }
+            Result.success(
+                MediaAsset(
+                    id = newId(),
+                    uri = fileUri.toString(),
+                    displayName = displayName,
+                    mimeType = verified.mimeType,
+                    durationMs = verified.durationMs,
+                    width = 0,
+                    height = 0,
+                    kind = MediaKind.AUDIO,
+                    localPath = target.absolutePath,
+                    sizeBytes = target.length(),
+                    originUri = "asset:///$assetPath",
+                ),
+            )
+        } catch (error: Exception) {
+            target.delete()
+            Result.failure(IOException("This track could not be added.", error))
+        }
+    }
+
     private suspend fun importMedia(
         uri: Uri,
         projectId: String,

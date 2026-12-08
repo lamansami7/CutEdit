@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cutedit.app.domain.model.AudioClip
 import com.cutedit.app.domain.model.FilterPreset
+import com.cutedit.app.domain.model.MediaAsset
 import com.cutedit.app.domain.model.MediaKind
 import com.cutedit.app.domain.model.OverlayAlign
 import com.cutedit.app.domain.model.OverlayFont
@@ -20,8 +21,10 @@ import com.cutedit.app.domain.repository.MediaRepository
 import com.cutedit.app.domain.repository.ProjectRepository
 import com.cutedit.app.domain.repository.SettingsRepository
 import com.cutedit.app.domain.repository.ThumbnailGenerator
+import com.cutedit.app.domain.music.MusicCatalog
 import com.cutedit.app.domain.timeline.TimelineCalculator
 import com.cutedit.app.domain.usecase.EditProjectUseCases
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +73,7 @@ data class EditorUiState(
     val showClipBadges: Boolean = true,
     val isImportingAudio: Boolean = false,
     val audioPreviewPlaying: Boolean = false,
+    val previewUnavailable: Boolean = false,
 ) {
     val durationMs: Long get() = project?.let { TimelineCalculator.totalDurationMs(it) } ?: 0L
     val selectedClip: VideoClip? get() = project?.clip(selectedClipId ?: "")
@@ -113,8 +117,15 @@ class EditorViewModel(
 
     init {
         previewPlayer.onClipEnded = { onPreviewClipEnded() }
-        previewPlayer.onPlayerError = { message ->
-            _uiState.update { it.copy(message = message, isError = true, isPlaying = false) }
+        previewPlayer.onPlayerError = {
+            _uiState.update {
+                it.copy(
+                    message = "The preview player couldn't start this clip. Try again or reopen the editor.",
+                    isError = true,
+                    isPlaying = false,
+                    previewUnavailable = true,
+                )
+            }
             tickerJob?.cancel()
             tickerJob = null
             previewPlayer.pauseAllAudio()
@@ -179,6 +190,21 @@ class EditorViewModel(
     fun togglePlayback() {
         if (_uiState.value.isLoading) return
         if (_uiState.value.isPlaying) pausePlayback() else startPlayback()
+    }
+
+    /** Rebuilds the paused preview media item after a codec/driver failure. */
+    fun retryPreview() {
+        val p = project ?: return
+        _uiState.update { it.copy(previewUnavailable = false, isPlaying = false) }
+        tickerJob?.cancel()
+        tickerJob = null
+        playbackClipId = null
+        previewPlayer.stopVideo()
+        previewPlayer.pauseAllAudio()
+        val placement = TimelineCalculator.placementAt(p, _uiState.value.playheadMs) ?: return
+        if (placement.clip.kind != MediaKind.IMAGE) {
+            loadPlaybackClip(p, _uiState.value.playheadMs, play = false)
+        }
     }
 
     private fun startPlayback() {
@@ -311,6 +337,7 @@ class EditorViewModel(
     private fun loadPlaybackClip(p: Project, position: Long, play: Boolean) {
         val placement = TimelineCalculator.placementAt(p, position) ?: return
         if (placement.clip.kind == MediaKind.IMAGE) return
+        _uiState.update { it.copy(previewUnavailable = false) }
         val asset = p.asset(placement.clip.assetId)
         if (asset == null || asset.id in unavailableAssets) {
             showMessage("This clip's media is missing and can't be previewed.", isError = true)
@@ -363,6 +390,10 @@ class EditorViewModel(
         }
         val duration = project?.let { TimelineCalculator.totalDurationMs(it) } ?: 0L
         val clamped = positionMs.coerceIn(0L, duration)
+        val nextPlacement = project?.let { TimelineCalculator.placementAt(it, clamped) }
+        if (nextPlacement?.clip?.kind == MediaKind.IMAGE || nextPlacement?.clip?.id != playbackClipId) {
+            _uiState.update { it.copy(previewUnavailable = false) }
+        }
         updatePlayhead(clamped)
         schedulePreviewSync(forceLoad = false)
     }
@@ -956,18 +987,54 @@ class EditorViewModel(
     // ---------------------------------------------------------------------------------------------
 
     fun importAudio(uri: Uri) {
+        addAudioAsset(failureMessage = "That audio file couldn't be imported.") {
+            mediaRepository.importAudio(uri, projectId)
+        }
+    }
+
+    /**
+     * Adds an instrumental from CutEdit's own sound library. The packaged asset is copied into the
+     * project first, exactly like a phone import, so the track survives for the whole project.
+     */
+    fun addLibraryTrack(trackId: String) {
+        val track = MusicCatalog.track(trackId) ?: return
+        addAudioAsset(failureMessage = "That track couldn't be added. Try another one.") {
+            mediaRepository.importPackagedAudio(track.assetPath, track.title, projectId)
+        }
+    }
+
+    private fun addAudioAsset(
+        failureMessage: String,
+        import: suspend () -> Result<MediaAsset>,
+    ) {
         if (_uiState.value.isImportingAudio) return
+        // Never copy a file before there is a project to attach it to: the copy would be orphaned.
+        if (project == null) {
+            _uiState.update {
+                it.copy(
+                    isError = true,
+                    message = "The project is still opening. Try again in a moment.",
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isImportingAudio = true) }
-            val result = runCatching { mediaRepository.importAudio(uri, projectId) }.getOrNull()
-            val asset = result?.getOrNull()
+            val result = try {
+                import()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            val asset = result.getOrNull()
             if (asset == null) {
                 val failure = result?.exceptionOrNull()
                 _uiState.update {
                     it.copy(
                         isImportingAudio = false,
                         isError = true,
-                        message = failure?.message ?: "That audio file couldn't be imported.",
+                        message = failure?.message ?: failureMessage,
                     )
                 }
                 return@launch
@@ -975,6 +1042,7 @@ class EditorViewModel(
             val p = project
             if (p == null) {
                 _uiState.update { it.copy(isImportingAudio = false) }
+                asset.localPath?.let { path -> runCatching { java.io.File(path).delete() } }
                 return@launch
             }
             val withAsset = p.copy(assets = p.assets + asset)

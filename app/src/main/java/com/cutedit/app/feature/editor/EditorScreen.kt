@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
@@ -55,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +83,7 @@ import com.cutedit.app.core.designsystem.IconAction
 import com.cutedit.app.core.designsystem.Ink
 import com.cutedit.app.core.designsystem.LoadingOverlay
 import com.cutedit.app.core.designsystem.Signal
+import com.cutedit.app.core.designsystem.SignalDeep
 import com.cutedit.app.core.designsystem.SurfaceTwo
 import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
@@ -96,6 +100,7 @@ fun EditorRoute(
     onBack: () -> Unit,
     onExport: () -> Unit,
     onAddMedia: () -> Unit,
+    onOpenMusicLibrary: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -299,6 +304,10 @@ fun EditorRoute(
                                     viewModel.showMessage("No audio picker is available on this device.", true)
                                 }
                         },
+                        onOpenMusicLibrary = {
+                            viewModel.pauseForBackground()
+                            onOpenMusicLibrary()
+                        },
                     )
                 }
             }
@@ -375,18 +384,24 @@ private fun EditorTopBar(
             Text(
                 text = saveLabel(state),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (state.missingAssetCount > 0) Danger else TextTertiary,
+                color = when {
+                    state.missingAssetCount > 0 -> Danger
+                    state.isDirty || state.isSaving -> Signal
+                    else -> TextTertiary
+                },
                 maxLines = 1,
             )
         }
-        IconAction(
-            icon = Icons.Filled.Check,
-            contentDescription = "Save project",
-            onClick = onSave,
-            enabled = !state.isSaving,
-            tint = if (state.savedAt != null) Signal else TextSecondary,
-            size = 34,
-        )
+        if (state.isDirty || state.isSaving) {
+            IconAction(
+                icon = Icons.Filled.Check,
+                contentDescription = "Save project now",
+                onClick = onSave,
+                enabled = !state.isSaving,
+                tint = Signal,
+                size = 32,
+            )
+        }
         Spacer(Modifier.width(6.dp))
         ExportPill(
             text = "Export",
@@ -440,6 +455,7 @@ private fun EditorBody(
                                 if (state.selectedTextId != id) viewModel.selectText(id)
                                 viewModel.moveText(x, y)
                             },
+                            onRetryPreview = viewModel::retryPreview,
                         )
                     }
                     TransportRow(state, viewModel)
@@ -491,6 +507,7 @@ private fun EditorBody(
                             if (state.selectedTextId != id) viewModel.selectText(id)
                             viewModel.moveText(x, y)
                         },
+                        onRetryPreview = viewModel::retryPreview,
                     )
                 }
                 TransportRow(state, viewModel)
@@ -512,7 +529,7 @@ private fun EditorBody(
                     onMoveText = { id, start, end -> viewModel.setTextTiming(start, end, id) },
                     onOpenText = { viewModel.openTool(EditorTool.TEXT) },
                     onOpenAudio = { viewModel.openTool(EditorTool.AUDIO) },
-                    modifier = Modifier.padding(horizontal = 12.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
                 )
                 EditorToolbar(state, viewModel, onAddMedia)
             }
@@ -529,17 +546,25 @@ private fun TransportRow(state: EditorUiState, viewModel: EditorViewModel) {
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = formatTimecode(state.playheadMs),
-            style = TimecodeTypography,
-            color = Signal,
-        )
-        Text(
-            text = " / ${formatTimecode(state.durationMs)}",
-            style = TimecodeTypography,
-            color = TextTertiary,
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(9.dp))
+                .background(SurfaceTwo)
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formatTimecode(state.playheadMs),
+                style = TimecodeTypography,
+                color = Signal,
+            )
+            Text(
+                text = " / ${formatTimecode(state.durationMs)}",
+                style = TimecodeTypography,
+                color = TextTertiary,
+                maxLines = 1,
+            )
+        }
         Spacer(Modifier.weight(1f))
         IconAction(
             icon = CutIcons.Undo,
@@ -568,10 +593,14 @@ private fun TransportRow(state: EditorUiState, viewModel: EditorViewModel) {
         Spacer(Modifier.width(2.dp))
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(44.dp)
+                .shadow(12.dp, CircleShape, ambientColor = Signal, spotColor = Signal)
                 .clip(CircleShape)
-                .background(Signal)
-                .clickable(onClick = viewModel::togglePlayback),
+                .background(Brush.linearGradient(listOf(Color(0xFF5CF5FF), Signal, SignalDeep)))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .clickable {
+                    if (state.previewUnavailable) viewModel.retryPreview() else viewModel.togglePlayback()
+                },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -599,6 +628,7 @@ private fun EditorToolbar(
     onAddMedia: () -> Unit,
 ) {
     val hasClips = state.project?.clips?.isNotEmpty() == true
+    val toolScroll = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -606,13 +636,14 @@ private fun EditorToolbar(
             .border(1.dp, HairlineSoft)
             .padding(vertical = 6.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(toolScroll)
+                    .padding(start = 8.dp, end = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
             ToolTile(
                 icon = CutIcons.Scissors,
                 label = "Split",
@@ -647,6 +678,35 @@ private fun EditorToolbar(
                     enabled = hasClips,
                     onClick = { viewModel.openTool(tool) },
                 )
+            }
+            }
+            if (toolScroll.value > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .height(56.dp)
+                        .width(26.dp)
+                        .background(Brush.horizontalGradient(listOf(Ink, Color.Transparent))),
+                )
+            }
+            if (toolScroll.canScrollForward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .height(56.dp)
+                        .width(42.dp)
+                        .background(
+                            Brush.horizontalGradient(listOf(Color.Transparent, Ink)),
+                        ),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "More tools",
+                        tint = TextSecondary,
+                        modifier = Modifier.padding(end = 2.dp).size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -699,6 +759,7 @@ private fun RenameDialog(currentName: String, onDismiss: () -> Unit, onConfirm: 
                     value = name,
                     onValueChange = { name = it.take(48) },
                     placeholder = "Project name",
+                    label = "Project name",
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
