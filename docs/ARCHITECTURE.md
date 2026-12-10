@@ -43,8 +43,11 @@ Project
 └── exportSettings
 ```
 
-A `VideoClip` stores source trim points, speed, volume, mute, filter, brightness/contrast/saturation,
-rotation, four crop insets, and its incoming transition. A clip's timeline duration is derived:
+A `VideoClip` stores source trim points, speed, volume, mute, filter plus its strength,
+brightness/contrast/saturation, rotation, four crop insets, fill-frame mode, audio fades and its
+incoming transition. `FilterRecipe` turns a preset plus strength into neutral-relative numbers; the
+preview builds a colour matrix from it and the exporter builds Media3 effects from the same values.
+A clip's timeline duration is derived:
 
 ```
 timelineDuration = (trimEnd - trimStart) / speed
@@ -75,8 +78,9 @@ chosen visual files into `files/media/<projectId>/`, copies the packaged track t
 soundtrack copy ever fails, the project is still created and the picker reports the omission rather
 than claiming a silent success.
 
-The canvas is chosen before import (template canvas or the user's chip selection), so a project never
-has to be re-framed after clips exist.
+The canvas is chosen before import (template canvas or the user's chip selection) and can be changed
+later from the editor's Canvas tool. Changing the aspect is a project field only: clips, overlays and
+audio keep their source ranges, and both the preview and the export read the same ratio.
 
 ## Editing and persistence
 
@@ -84,7 +88,9 @@ has to be re-framed after clips exist.
 `Project`, so the editor can push snapshots onto a bounded 40-step undo stack.
 
 - Room has tables for `projects`, `assets`, `clips`, `audio_clips` and `text_overlays`, with foreign keys
-  and CASCADE deletes.
+  and CASCADE deletes. Schema version 2 adds filter strength, fill-frame, clip audio fades and text
+  outlines through an additive `MIGRATION_1_2`. Every new column has a default that reproduces the
+  version 1 look, and a null `fillFrame` on an old row means "photo crops, video fits".
 - `ProjectDao.saveSnapshot` replaces a project's child rows transactionally.
 - Mappers preserve every editable field; a JVM test round-trips all of them and checks corrupt-enum
   fallback.
@@ -107,12 +113,15 @@ tracks.
   never loaded into memory.
 - The player is re-seeked when a seek/trim changes the playhead; the ticker derives timeline time from
   `currentPosition / clip.speed`.
-- Photos are rendered by Compose/Coil with fill, crop, rotation and colour filters; default framing
-  matches export's crop-to-fill, but extreme crop+rotation combinations use different coordinate spaces
-  and can frame slightly differently (noted in README).
-- Text overlays are Compose elements above the video, draggable, and bounded to the preview.
+- Photos are rendered by Compose/Coil with fill/fit, crop, rotation and colour filters. The per-clip
+  `fillFrame` flag drives `ContentScale.Crop` or `ContentScale.Fit`; the player surface uses
+  `RESIZE_MODE_ZOOM` or `RESIZE_MODE_FIT` for the matching video case. Extreme crop+rotation
+  combinations use different coordinate spaces and can frame slightly differently (noted in README).
+- Text overlays are Compose elements above the video, draggable, and bounded to the preview. An
+  enabled outline draws a stroke pass under the fill pass, matching the exported bitmap.
 - Audio voices are started at the correct source offset and their volume follows fade envelopes. They
-  are paused whenever video playback pauses.
+  are paused whenever video playback pauses. The video player's own volume is updated from the
+  playhead on every tick, so clip fades are audible in preview too.
 - Live effects use Media3 `Crop`, `RgbAdjustment`, `RgbMatrix` and `Presentation` where possible, so what
   the editor shows is produced by the same library family as the export.
 
@@ -122,9 +131,9 @@ tracks.
    Segments are split at text start/end and at transition steps. This lets a stateless composition use
    timed alpha ramps and transform effects without custom frame-by-frame rendering.
 2. Each video segment becomes an `EditedMediaItem` with a clipped `MediaItem`; photo segments use
-   `setImageDurationMs`. Effects include speed, crop, colour matrix, rotation, fit-to-output (photos use
-   crop-to-fill to match the editor's `ContentScale.Crop`, videos use fit), transition transform, text
-   bitmap overlays, alpha and frame-rate limiting. Text is applied after the transition transform so it
+   `setImageDurationMs`. Effects include speed, crop, colour matrix, rotation, fit-to-output (driven by
+   the clip's `fillFrame` flag, the same flag the preview uses), transition transform, text bitmap
+   overlays, alpha and frame-rate limiting. Text is applied after the transition transform so it
    stays stationary during a slide/zoom and is dimmed by a fade, matching the Compose preview.
 3. Text overlays are rasterised once per unique segment overlay set by `TextBitmapRenderer`. Export
    uses a tightly cropped bitmap plus an `OverlaySettings` frame anchor, so a long captioned project
@@ -134,7 +143,8 @@ tracks.
    (`ToInt16PcmAudioProcessor` + `ChannelMixingAudioProcessor`) so Transformer's sequence track rules
    hold for mixed photo/video projects. `experimentalSetForceAudioTrack` fills photo-only or muted
    stretches with silence and guarantees an AAC audio track. Gain, fades and speed processors run on
-   that normalized signal. Tracks from the built-in sound library are AAC/MP4 assets copied into the
+   that normalized signal. A video clip's own fades run only on its first and last segment, so a
+   caption split in the middle cannot restart the ramp. Tracks from the built-in sound library are AAC/MP4 assets copied into the
    project folder before import, so they enter this same pipeline as ordinary music files.
 5. `Media3VideoExporter` drives `Transformer` with H.264/AAC encoders and reports progress. Portrait
    plans set `setPortraitEncodingEnabled(true)`, so vertical output is genuinely 1080 × 1920 instead of

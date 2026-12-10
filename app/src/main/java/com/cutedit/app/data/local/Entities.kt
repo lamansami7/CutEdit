@@ -1,5 +1,6 @@
 package com.cutedit.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -81,6 +82,11 @@ data class ClipEntity(
     val cropBottom: Float,
     val transitionType: String,
     val transitionDurationMs: Long,
+    @ColumnInfo(defaultValue = "1.0") val filterIntensity: Float,
+    /** Null for projects saved before canvas modes existed: photos stay cropped, videos stay fitted. */
+    val fillFrame: Boolean?,
+    @ColumnInfo(defaultValue = "0") val audioFadeInMs: Long,
+    @ColumnInfo(defaultValue = "0") val audioFadeOutMs: Long,
 )
 
 @Entity(
@@ -135,4 +141,6 @@ data class TextOverlayEntity(
     val align: String,
     val xFraction: Float,
     val yFraction: Float,
+    @ColumnInfo(defaultValue = "0") val outlineEnabled: Boolean,
+    @ColumnInfo(defaultValue = "-15724524") val outlineColorArgb: Int,
 )

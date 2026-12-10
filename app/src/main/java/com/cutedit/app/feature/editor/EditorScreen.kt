@@ -665,6 +665,7 @@ private fun EditorToolbar(
                 EditorTool.FILTER to CutIcons.Filter,
                 EditorTool.ADJUST to CutIcons.AutoAwesome,
                 EditorTool.CROP to CutIcons.Crop,
+                EditorTool.CANVAS to CutIcons.AspectRatio,
                 EditorTool.TRANSITION to CutIcons.Transition,
                 EditorTool.TEXT to CutIcons.Text,
                 EditorTool.AUDIO to CutIcons.Music,

@@ -18,6 +18,93 @@ enum class FilterPreset(val label: String) {
     VINTAGE("Vintage"),
     CINEMATIC("Cinematic"),
     MONOCHROME("B&W"),
+    FADED("Faded"),
+    GOLDEN("Golden"),
+    TEAL("Teal"),
+    NOIR("Noir"),
+}
+
+/**
+ * A colour grade as neutral-relative numbers. Preview and export both build their own effect
+ * chain from this recipe, so a clip looks the same on screen and in the MP4.
+ *
+ * [intensity] blends every value toward neutral, which gives filters a strength slider.
+ */
+data class FilterRecipe(
+    val redScale: Float = 1f,
+    val greenScale: Float = 1f,
+    val blueScale: Float = 1f,
+    /** HSL saturation adjustment, -100 (grey) to 100 (vivid). */
+    val saturation: Float = 0f,
+    /** -1..1, the same range Media3's Contrast effect uses. */
+    val contrast: Float = 0f,
+    /** -1..1, the same range Media3's Brightness effect uses. */
+    val brightness: Float = 0f,
+) {
+    val isNeutral: Boolean
+        get() = redScale == 1f && greenScale == 1f && blueScale == 1f &&
+            saturation == 0f && contrast == 0f && brightness == 0f
+
+    companion object {
+        fun of(preset: FilterPreset, intensity: Float = 1f): FilterRecipe {
+            val strength = intensity.coerceIn(0f, 1f)
+            fun scale(target: Float): Float = 1f + (target - 1f) * strength
+            fun amount(target: Float): Float = target * strength
+            return when (preset) {
+                FilterPreset.ORIGINAL -> FilterRecipe()
+                FilterPreset.WARM -> FilterRecipe(
+                    redScale = scale(1.10f),
+                    greenScale = scale(1.02f),
+                    blueScale = scale(0.90f),
+                )
+                FilterPreset.COOL -> FilterRecipe(
+                    redScale = scale(0.90f),
+                    greenScale = scale(1.01f),
+                    blueScale = scale(1.12f),
+                )
+                FilterPreset.VINTAGE -> FilterRecipe(
+                    redScale = scale(1.08f),
+                    greenScale = scale(0.98f),
+                    blueScale = scale(0.82f),
+                    saturation = amount(-25f),
+                )
+                FilterPreset.CINEMATIC -> FilterRecipe(
+                    redScale = scale(1.04f),
+                    greenScale = scale(0.99f),
+                    blueScale = scale(1.03f),
+                    contrast = amount(0.18f),
+                )
+                FilterPreset.MONOCHROME -> FilterRecipe(saturation = amount(-100f))
+                FilterPreset.FADED -> FilterRecipe(
+                    redScale = scale(1.03f),
+                    greenScale = scale(1.01f),
+                    blueScale = scale(1.05f),
+                    saturation = amount(-20f),
+                    contrast = amount(-0.14f),
+                    brightness = amount(0.05f),
+                )
+                FilterPreset.GOLDEN -> FilterRecipe(
+                    redScale = scale(1.13f),
+                    greenScale = scale(1.04f),
+                    blueScale = scale(0.85f),
+                    saturation = amount(12f),
+                    contrast = amount(0.08f),
+                    brightness = amount(0.03f),
+                )
+                FilterPreset.TEAL -> FilterRecipe(
+                    redScale = scale(0.88f),
+                    greenScale = scale(1.02f),
+                    blueScale = scale(1.10f),
+                    contrast = amount(0.12f),
+                )
+                FilterPreset.NOIR -> FilterRecipe(
+                    saturation = amount(-100f),
+                    contrast = amount(0.30f),
+                    brightness = amount(-0.05f),
+                )
+            }
+        }
+    }
 }
 
 enum class TransitionType(val label: String) {
@@ -48,6 +135,21 @@ enum class OverlayAlign(val label: String) {
     END("Right"),
 }
 
+/** One-tap text looks inspired by the styles creators use on short video apps. */
+enum class TextStylePreset(
+    val label: String,
+    val font: OverlayFont,
+    val sizeFraction: Float,
+    val colorArgb: Int,
+    val backgroundEnabled: Boolean,
+    val outlineEnabled: Boolean,
+) {
+    TITLE("Title", OverlayFont.DISPLAY, 0.11f, 0xFFFFFFFF.toInt(), false, true),
+    CAPTION("Caption", OverlayFont.SANS, 0.055f, 0xFFFFFFFF.toInt(), true, false),
+    LABEL("Label", OverlayFont.MONO, 0.045f, 0xFF5CF5FF.toInt(), false, false),
+    POP("Pop", OverlayFont.DISPLAY, 0.15f, 0xFF5CF5FF.toInt(), false, true),
+}
+
 data class TextOverlay(
     val id: String,
     val text: String,
@@ -62,6 +164,9 @@ data class TextOverlay(
     val align: OverlayAlign = OverlayAlign.CENTER,
     val xFraction: Float = 0.5f,
     val yFraction: Float = 0.78f,
+    /** Draws a contrasting stroke around the glyphs; ignored when a background block is on. */
+    val outlineEnabled: Boolean = false,
+    val outlineColorArgb: Int = 0xFF101014.toInt(),
 ) {
     val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
     val isValid: Boolean get() = text.isNotBlank() && endMs > startMs
@@ -89,12 +194,21 @@ data class VideoClip(
     val cropRight: Float = 0f,
     val cropBottom: Float = 0f,
     val transition: Transition = Transition(),
+    /** Strength of [filter], 0..1. Adjustments are not scaled. */
+    val filterIntensity: Float = 1f,
+    /** Crop the frame to the canvas instead of showing the whole picture. */
+    val fillFrame: Boolean = false,
+    /** Audio fade-in for this clip's own sound, in output-timeline milliseconds. */
+    val audioFadeInMs: Long = 0L,
+    val audioFadeOutMs: Long = 0L,
 ) {
+    val hasAudioFade: Boolean get() = !isVisualImage && (audioFadeInMs > 0L || audioFadeOutMs > 0L)
     val sourceDurationMs: Long get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
     val durationMs: Long get() = (sourceDurationMs / speed.coerceAtLeast(0.25f)).toLong().coerceAtLeast(1L)
     val isVisualImage: Boolean get() = kind == MediaKind.IMAGE
     val hasAdjustments: Boolean
-        get() = filter != FilterPreset.ORIGINAL || brightness != 0f || contrast != 0f || saturation != 0f
+        get() = (filter != FilterPreset.ORIGINAL && filterIntensity > 0f) ||
+            brightness != 0f || contrast != 0f || saturation != 0f
 }
 
 data class AudioClip(

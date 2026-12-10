@@ -13,7 +13,9 @@ import com.cutedit.app.domain.model.MediaKind
 import com.cutedit.app.domain.model.OverlayAlign
 import com.cutedit.app.domain.model.OverlayFont
 import com.cutedit.app.domain.model.Project
+import com.cutedit.app.domain.model.ProjectAspect
 import com.cutedit.app.domain.model.TextOverlay
+import com.cutedit.app.domain.model.TextStylePreset
 import com.cutedit.app.domain.model.Transition
 import com.cutedit.app.domain.model.TransitionType
 import com.cutedit.app.domain.model.VideoClip
@@ -22,6 +24,7 @@ import com.cutedit.app.domain.repository.ProjectRepository
 import com.cutedit.app.domain.repository.SettingsRepository
 import com.cutedit.app.domain.repository.ThumbnailGenerator
 import com.cutedit.app.domain.music.MusicCatalog
+import com.cutedit.app.domain.timeline.ClipPlacement
 import com.cutedit.app.domain.timeline.TimelineCalculator
 import com.cutedit.app.domain.usecase.EditProjectUseCases
 import kotlinx.coroutines.CancellationException
@@ -42,6 +45,7 @@ enum class EditorTool(val label: String) {
     FILTER("Filter"),
     ADJUST("Adjust"),
     CROP("Crop"),
+    CANVAS("Canvas"),
     TRANSITION("Transition"),
     TEXT("Text"),
     AUDIO("Music"),
@@ -351,6 +355,8 @@ class EditorViewModel(
             sourcePositionMs = sourcePosition,
             playWhenReady = play,
         )
+        // loadVideo resets the player volume to the clip level; apply the fade envelope at once.
+        previewPlayer.videoPlayer.volume = videoGain(placement.clip, position, placement)
         playbackClipId = placement.clip.id
     }
 
@@ -412,7 +418,37 @@ class EditorViewModel(
                 transitionPreview = previewTransition(p, clamped),
             )
         }
-        placement?.let { previewPlayer.videoPlayer.playbackParameters = androidx.media3.common.PlaybackParameters(it.clip.speed) }
+        placement?.let {
+            previewPlayer.videoPlayer.playbackParameters =
+                androidx.media3.common.PlaybackParameters(it.clip.speed)
+            previewPlayer.videoPlayer.volume = videoGain(it.clip, clamped, it)
+        }
+    }
+
+    /** Volume envelope for a clip's own audio, including its fades. */
+    private fun videoGain(clip: VideoClip, positionMs: Long, placement: ClipPlacement): Float {
+        if (clip.isMuted) return 0f
+        var gain = clip.volume.coerceIn(0f, 1f)
+        val intoClip = (positionMs - placement.startMs).coerceAtLeast(0L)
+        val fromEnd = (placement.endMs - positionMs).coerceAtLeast(0L)
+        if (clip.audioFadeInMs > 0L && intoClip < clip.audioFadeInMs) {
+            gain *= intoClip.toFloat() / clip.audioFadeInMs
+        }
+        if (clip.audioFadeOutMs > 0L && fromEnd < clip.audioFadeOutMs) {
+            gain *= fromEnd.toFloat() / clip.audioFadeOutMs
+        }
+        return gain.coerceIn(0f, 1f)
+    }
+
+    /** Re-applies the fade envelope while paused, so the next play starts at the right level. */
+    private fun refreshPreviewVolume() {
+        val p = project ?: return
+        val placement = TimelineCalculator.placementAt(p, _uiState.value.playheadMs) ?: return
+        previewPlayer.videoPlayer.volume = videoGain(
+            placement.clip,
+            _uiState.value.playheadMs,
+            placement,
+        )
     }
 
     private fun previewTransition(p: Project, positionMs: Long): PreviewTransition? {
@@ -896,6 +932,65 @@ class EditorViewModel(
         refreshDerived(project ?: p, _uiState.value.playheadMs)
     }
 
+    fun setFilterIntensity(intensity: Float) {
+        val clipId = _uiState.value.selectedClipId ?: return
+        val p = project ?: return
+        mutate(
+            editUseCases.updateClip(p, clipId) {
+                it.copy(filterIntensity = intensity.coerceIn(0f, 1f))
+            },
+            coalesceKey = "filter-intensity-$clipId",
+        )
+        refreshPlayerEffects()
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Canvas
+    // ---------------------------------------------------------------------------------------------
+
+    /** Changes the frame shape for the whole project. Export uses the same aspect. */
+    fun setAspect(aspect: ProjectAspect) {
+        val p = project ?: return
+        if (p.aspect == aspect) return
+        mutate(p.copy(aspect = aspect), message = "Canvas ${aspect.label}")
+    }
+
+    /** Crops (fill) or reveals (fit) one clip inside the project frame. */
+    fun setFillFrame(enabled: Boolean, clipId: String? = null) {
+        val p = project ?: return
+        val resolvedId = clipId ?: _uiState.value.selectedClipId
+            ?: _uiState.value.playheadPlacement?.clip?.id
+            ?: return
+        mutate(
+            editUseCases.updateClip(p, resolvedId) { it.copy(fillFrame = enabled) },
+            message = if (enabled) "Clip fills the frame" else "Whole frame visible",
+        )
+    }
+
+    fun setClipFadeIn(ms: Long) {
+        val clipId = _uiState.value.selectedClipId ?: return
+        val p = project ?: return
+        mutate(
+            editUseCases.updateClip(p, clipId) {
+                it.copy(audioFadeInMs = ms.coerceIn(0L, it.durationMs))
+            },
+            coalesceKey = "clip-fade-in-$clipId",
+        )
+        refreshPreviewVolume()
+    }
+
+    fun setClipFadeOut(ms: Long) {
+        val clipId = _uiState.value.selectedClipId ?: return
+        val p = project ?: return
+        mutate(
+            editUseCases.updateClip(p, clipId) {
+                it.copy(audioFadeOutMs = ms.coerceIn(0L, it.durationMs))
+            },
+            coalesceKey = "clip-fade-out-$clipId",
+        )
+        refreshPreviewVolume()
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Text overlays
     // ---------------------------------------------------------------------------------------------
@@ -942,6 +1037,69 @@ class EditorViewModel(
         updateTextOverlay { it.copy(backgroundColorArgb = colorArgb) }
 
     fun setTextAlignment(align: OverlayAlign) = updateTextOverlay { it.copy(align = align) }
+
+    fun setTextOutline(enabled: Boolean) = updateTextOverlay { it.copy(outlineEnabled = enabled) }
+
+    fun setTextOutlineColor(colorArgb: Int) = updateTextOverlay { it.copy(outlineColorArgb = colorArgb) }
+
+    /** Applies a whole look in one undo step. */
+    fun applyTextStyle(preset: TextStylePreset) = updateTextOverlay(coalesce = "text-style") {
+        it.copy(
+            font = preset.font,
+            fontSizeFraction = preset.sizeFraction,
+            colorArgb = preset.colorArgb,
+            backgroundEnabled = preset.backgroundEnabled,
+            outlineEnabled = preset.outlineEnabled,
+        )
+    }
+
+    fun duplicateText() {
+        val p = project ?: return
+        val overlayId = _uiState.value.selectedTextId ?: return
+        val updated = editUseCases.duplicateTextOverlay(p, overlayId)
+        if (updated == p) return
+        val copy = updated.textOverlays.lastOrNull()
+        mutate(updated, message = "Text duplicated")
+        if (copy != null) {
+            _uiState.update { it.copy(selectedTextId = copy.id, tool = EditorTool.TEXT) }
+            refreshDerived(updated, _uiState.value.playheadMs)
+        }
+    }
+
+    /** Adds an emoji as a large centred layer; it renders and exports like any text layer. */
+    fun addSticker(emoji: String) {
+        val p = project ?: return
+        if (TimelineCalculator.totalDurationMs(p) <= 0L) {
+            showMessage("Add a clip before adding a sticker.", isError = true)
+            return
+        }
+        if (_uiState.value.isPlaying) pausePlayback()
+        val withSticker = editUseCases.addTextOverlay(p, _uiState.value.playheadMs, text = emoji)
+        if (withSticker == p) return
+        val sticker = withSticker.textOverlays.lastOrNull() ?: return
+        val styled = editUseCases.updateTextOverlay(withSticker, sticker.id) {
+            it.copy(
+                font = OverlayFont.DISPLAY,
+                fontSizeFraction = 0.16f,
+                backgroundEnabled = false,
+                outlineEnabled = false,
+                xFraction = 0.5f,
+                yFraction = 0.5f,
+            )
+        }
+        mutate(styled, message = "Sticker added")
+        _uiState.update {
+            it.copy(
+                selectedTextId = sticker.id,
+                selectedClipId = null,
+                selectedAudioId = null,
+                tool = EditorTool.TEXT,
+                playheadMs = sticker.startMs,
+            )
+        }
+        refreshDerived(styled, sticker.startMs)
+        schedulePreviewSync(forceLoad = true)
+    }
 
     fun moveText(xFraction: Float, yFraction: Float) = updateTextOverlay(coalesce = "text-position") {
         it.copy(

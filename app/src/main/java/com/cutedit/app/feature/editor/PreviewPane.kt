@@ -41,6 +41,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.cutedit.app.R
@@ -68,6 +72,7 @@ import com.cutedit.app.core.designsystem.TextPrimary
 import com.cutedit.app.core.designsystem.TextSecondary
 import com.cutedit.app.core.designsystem.TextTertiary
 import com.cutedit.app.domain.model.FilterPreset
+import com.cutedit.app.domain.model.FilterRecipe
 import com.cutedit.app.domain.model.MediaKind
 import com.cutedit.app.domain.model.OverlayAlign
 import com.cutedit.app.domain.model.OverlayFont
@@ -168,7 +173,7 @@ fun PreviewPane(
                             model = imageAsset.localPath?.takeIf { it.isNotBlank() }?.let(::File)
                                 ?: Uri.parse(imageAsset.uri),
                             contentDescription = imageAsset.displayName,
-                            contentScale = ContentScale.Crop,
+                            contentScale = if (clip.fillFrame) ContentScale.Crop else ContentScale.Fit,
                             colorFilter = imageColorFilter(clip),
                             modifier = Modifier
                                 .fillMaxSize()
@@ -185,7 +190,30 @@ fun PreviewPane(
                                 },
                         )
                     }
-                    else -> VideoSurface(player = player)
+                    else -> {
+                        // PlayerView's own zoom mode is unreliable with Media3's effect pipeline, so
+                        // scale the surface here. The factor is the standard cover scale and matches
+                        // the exporter's SCALE_TO_FIT_WITH_CROP.
+                        val assetAspect = asset?.let { media ->
+                            if (media.height > 0) media.width.toFloat() / media.height else 1f
+                        } ?: 1f
+                        VideoSurface(
+                            player = player,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (clip.fillFrame && assetAspect > 0f && size.height > 0f) {
+                                        val frameAspect = size.width / size.height
+                                        val cover = maxOf(
+                                            frameAspect / assetAspect,
+                                            assetAspect / frameAspect,
+                                        )
+                                        scaleX = cover
+                                        scaleY = cover
+                                    }
+                                },
+                        )
+                    }
                 }
             }
 
@@ -363,10 +391,9 @@ private fun MissingPreview(message: String) {
 }
 
 @Composable
-private fun VideoSurface(player: ExoPlayer) {
-    val context = LocalContext.current
+private fun VideoSurface(player: ExoPlayer, modifier: Modifier = Modifier) {
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
         factory = { ctx ->
             LayoutInflater.from(ctx).inflate(R.layout.view_player, null) as PlayerView
         },
@@ -374,6 +401,7 @@ private fun VideoSurface(player: ExoPlayer) {
             if (view.player !== player) view.player = player
             view.useController = false
             view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         },
         onRelease = { view -> view.player = null },
     )
@@ -469,24 +497,58 @@ private fun keyedOverlay(
                         }
                     },
             ) {
-                Text(
-                    text = overlay.text.ifBlank { "Your text" },
-                    fontSize = fontSize,
-                    lineHeight = fontSize * 1.12f,
-                    color = Color(overlay.colorArgb),
-                    textAlign = textAlign,
-                    fontFamily = fontFamily,
-                    fontWeight = if (overlay.font == OverlayFont.DISPLAY) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium.copy(
+                Box(contentAlignment = Alignment.Center) {
+                    val label = overlay.text.ifBlank { "Your text" }
+                    val weight = if (overlay.font == OverlayFont.DISPLAY) {
+                        FontWeight.Bold
+                    } else {
+                        FontWeight.Normal
+                    }
+                    val baseStyle = MaterialTheme.typography.bodyMedium.copy(
                         shadow = if (!overlay.backgroundEnabled) {
-                            Shadow(Color.Black.copy(alpha = 0.7f), offset = androidx.compose.ui.geometry.Offset(0f, 2f), blurRadius = 6f)
+                            Shadow(
+                                Color.Black.copy(alpha = 0.7f),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 6f,
+                            )
                         } else {
                             null
                         },
-                    ),
-                )
+                    )
+                    // The outline pass sits under the fill pass, exactly like the exported bitmap.
+                    if (overlay.outlineEnabled && !overlay.backgroundEnabled) {
+                        Text(
+                            text = label,
+                            fontSize = fontSize,
+                            lineHeight = fontSize * 1.12f,
+                            color = Color(overlay.outlineColorArgb),
+                            textAlign = textAlign,
+                            fontFamily = fontFamily,
+                            fontWeight = weight,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            style = baseStyle.copy(
+                                drawStyle = Stroke(
+                                    width = fontSizePx * 0.06f,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                ),
+                            ),
+                        )
+                    }
+                    Text(
+                        text = label,
+                        fontSize = fontSize,
+                        lineHeight = fontSize * 1.12f,
+                        color = Color(overlay.colorArgb),
+                        textAlign = textAlign,
+                        fontFamily = fontFamily,
+                        fontWeight = weight,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        style = baseStyle,
+                    )
+                }
             }
         },
         modifier = Modifier.fillMaxSize(),
@@ -509,64 +571,47 @@ private fun keyedOverlay(
 
 private fun imageColorFilter(clip: VideoClip): ColorFilter? {
     val androidMatrix = android.graphics.ColorMatrix()
+    var touched = false
     fun post(block: android.graphics.ColorMatrix.() -> Unit) {
         androidMatrix.postConcat(android.graphics.ColorMatrix().apply(block))
+        touched = true
     }
-    when (clip.filter) {
-        FilterPreset.ORIGINAL -> Unit
-        FilterPreset.WARM -> post { setScale(1.10f, 1.02f, 0.90f, 1f) }
-        FilterPreset.COOL -> post { setScale(0.90f, 1.01f, 1.12f, 1f) }
-        FilterPreset.VINTAGE -> {
-            post { setScale(1.08f, 0.98f, 0.82f, 1f) }
-            post { setSaturation(0.75f) }
-        }
-        FilterPreset.CINEMATIC -> {
-            post { setScale(1.04f, 0.99f, 1.03f, 1f) }
-            post {
-                val c = 1.18f
-                val translate = (1f - c) * 127.5f
-                set(
-                    floatArrayOf(
-                        c, 0f, 0f, 0f, translate,
-                        0f, c, 0f, 0f, translate,
-                        0f, 0f, c, 0f, translate,
-                        0f, 0f, 0f, 1f, 0f,
-                    ),
-                )
-            }
-        }
-        FilterPreset.MONOCHROME -> post { setSaturation(0f) }
+    fun addBrightness(brightness: Float) = post {
+        val offset = brightness * 100f
+        set(
+            floatArrayOf(
+                1f, 0f, 0f, 0f, offset,
+                0f, 1f, 0f, 0f, offset,
+                0f, 0f, 1f, 0f, offset,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
     }
+    fun addContrast(contrast: Float) = post {
+        val c = 1f + contrast
+        val translate = (1f - c) * 127.5f
+        set(
+            floatArrayOf(
+                c, 0f, 0f, 0f, translate,
+                0f, c, 0f, 0f, translate,
+                0f, 0f, c, 0f, translate,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+    }
+
+    // Same numbers the exporter feeds to Media3, so photos and videos grade alike.
+    val recipe = FilterRecipe.of(clip.filter, clip.filterIntensity)
+    if (recipe.redScale != 1f || recipe.greenScale != 1f || recipe.blueScale != 1f) {
+        post { setScale(recipe.redScale, recipe.greenScale, recipe.blueScale, 1f) }
+    }
+    if (recipe.saturation != 0f) post { setSaturation(1f + recipe.saturation / 100f) }
+    if (recipe.brightness != 0f) addBrightness(recipe.brightness)
+    if (recipe.contrast != 0f) addContrast(recipe.contrast)
+
     if (clip.saturation != 0f) post { setSaturation(1f + clip.saturation) }
-    if (clip.brightness != 0f) {
-        post {
-            val offset = clip.brightness * 100f
-            set(
-                floatArrayOf(
-                    1f, 0f, 0f, 0f, offset,
-                    0f, 1f, 0f, 0f, offset,
-                    0f, 0f, 1f, 0f, offset,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            )
-        }
-    }
-    if (clip.contrast != 0f) {
-        post {
-            val c = 1f + clip.contrast
-            val translate = (1f - c) * 127.5f
-            set(
-                floatArrayOf(
-                    c, 0f, 0f, 0f, translate,
-                    0f, c, 0f, 0f, translate,
-                    0f, 0f, c, 0f, translate,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            )
-        }
-    }
-    val hasFilter = clip.filter != FilterPreset.ORIGINAL ||
-        clip.saturation != 0f || clip.brightness != 0f || clip.contrast != 0f
-    if (!hasFilter) return null
+    if (clip.brightness != 0f) addBrightness(clip.brightness)
+    if (clip.contrast != 0f) addContrast(clip.contrast)
+    if (!touched) return null
     return ColorFilter.colorMatrix(ColorMatrix(androidMatrix.array))
 }

@@ -77,31 +77,43 @@ fun VideoClip.toEntity(projectId: String, index: Int): ClipEntity = ClipEntity(
     cropBottom = cropBottom,
     transitionType = transition.type.name,
     transitionDurationMs = transition.durationMs,
+    filterIntensity = filterIntensity,
+    fillFrame = fillFrame,
+    audioFadeInMs = audioFadeInMs,
+    audioFadeOutMs = audioFadeOutMs,
 )
 
-fun ClipEntity.toDomain(): VideoClip = VideoClip(
-    id = id,
-    assetId = assetId,
-    kind = enumOrDefault(kind, MediaKind.VIDEO),
-    trimStartMs = trimStartMs,
-    trimEndMs = trimEndMs,
-    speed = speed,
-    volume = volume,
-    isMuted = isMuted,
-    filter = enumOrDefault(filter, FilterPreset.ORIGINAL),
-    brightness = brightness,
-    contrast = contrast,
-    saturation = saturation,
-    rotationDegrees = rotationDegrees,
-    cropLeft = cropLeft,
-    cropTop = cropTop,
-    cropRight = cropRight,
-    cropBottom = cropBottom,
-    transition = Transition(
-        type = enumOrDefault(transitionType, TransitionType.NONE),
-        durationMs = transitionDurationMs,
-    ),
-)
+fun ClipEntity.toDomain(): VideoClip {
+    val clipKind = enumOrDefault(kind, MediaKind.VIDEO)
+    return VideoClip(
+        id = id,
+        assetId = assetId,
+        kind = clipKind,
+        trimStartMs = trimStartMs,
+        trimEndMs = trimEndMs,
+        speed = speed,
+        volume = volume,
+        isMuted = isMuted,
+        filter = enumOrDefault(filter, FilterPreset.ORIGINAL),
+        brightness = brightness,
+        contrast = contrast,
+        saturation = saturation,
+        rotationDegrees = rotationDegrees,
+        cropLeft = cropLeft,
+        cropTop = cropTop,
+        cropRight = cropRight,
+        cropBottom = cropBottom,
+        transition = Transition(
+            type = enumOrDefault(transitionType, TransitionType.NONE),
+            durationMs = transitionDurationMs,
+        ),
+        filterIntensity = filterIntensity,
+        // Old rows predate the canvas toggle. Keep the look they were saved with.
+        fillFrame = fillFrame ?: (clipKind == MediaKind.IMAGE),
+        audioFadeInMs = audioFadeInMs,
+        audioFadeOutMs = audioFadeOutMs,
+    )
+}
 
 fun AudioClip.toEntity(projectId: String, index: Int): AudioClipEntity = AudioClipEntity(
     id = id,
@@ -143,6 +155,8 @@ fun TextOverlay.toEntity(projectId: String): TextOverlayEntity = TextOverlayEnti
     align = align.name,
     xFraction = xFraction,
     yFraction = yFraction,
+    outlineEnabled = outlineEnabled,
+    outlineColorArgb = outlineColorArgb,
 )
 
 fun TextOverlayEntity.toDomain(): TextOverlay = TextOverlay(
@@ -158,6 +172,8 @@ fun TextOverlayEntity.toDomain(): TextOverlay = TextOverlay(
     align = enumOrDefault(align, OverlayAlign.CENTER),
     xFraction = xFraction,
     yFraction = yFraction,
+    outlineEnabled = outlineEnabled,
+    outlineColorArgb = outlineColorArgb,
 )
 
 fun Project.toEntity(now: Long = updatedAt): ProjectEntity = ProjectEntity(

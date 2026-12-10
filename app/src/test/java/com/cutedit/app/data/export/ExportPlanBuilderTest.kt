@@ -99,6 +99,26 @@ class ExportPlanBuilderTest {
     }
 
     @Test
+    fun `segments know where their parent clip starts and ends`() {
+        val project = TestProjects.project(
+            clips = listOf(
+                TestProjects.clip(id = "a", trimEndMs = 4_000L),
+                TestProjects.clip(id = "b", trimEndMs = 3_000L),
+            ),
+            textOverlays = listOf(TestProjects.text(startMs = 1_000L, endMs = 2_000L)),
+        )
+
+        val built = plan(project)
+        val clipA = built.videoSegments.filter { it.clip.id == "a" }
+        val clipB = built.videoSegments.filter { it.clip.id == "b" }
+
+        // Per-clip fades use these bounds so they run once, not at every caption split.
+        assertTrue(clipA.size >= 2)
+        assertTrue(clipA.all { it.clipStartMs == 0L && it.clipDurationMs == 4_000L })
+        assertTrue(clipB.all { it.clipStartMs == 4_000L && it.clipEndMs == 7_000L })
+    }
+
+    @Test
     fun `fade transition raises alpha across the incoming clip`() {
         val project = TestProjects.project(
             clips = listOf(

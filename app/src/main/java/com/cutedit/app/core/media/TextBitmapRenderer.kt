@@ -98,6 +98,33 @@ object TextBitmapRenderer {
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
 
+        // A stroke pass under the fill pass gives captions the crisp outline used on social video.
+        // A background block already separates the text from the picture, so it wins.
+        val outlineWidth = if (overlay.outlineEnabled && !overlay.backgroundEnabled) {
+            (sizePx * 0.06f).coerceIn(1.5f, sizePx * 0.16f)
+        } else {
+            0f
+        }
+        val outlineLayout = if (outlineWidth > 0f) {
+            val outlinePaint = TextPaint(paint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = outlineWidth
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+                color = overlay.outlineColorArgb
+                clearShadowLayer()
+            }
+            StaticLayout.Builder.obtain(text, 0, text.length, outlinePaint, maxWidth)
+                .setAlignment(alignment)
+                .setIncludePad(false)
+                .setLineSpacing(0f, 1.12f)
+                .setMaxLines(4)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
+        } else {
+            null
+        }
+
         // StaticLayout width is the full wrap width. Use the real line extents so left/right/centre
         // aligned text produces the same tight block and background as the Compose preview.
         var minLineLeft = Float.MAX_VALUE
@@ -132,10 +159,13 @@ object TextBitmapRenderer {
             padding = padding,
             centerX = centerX,
             centerY = centerY,
-            boundsLeft = centerX - blockWidth / 2f - padding - shadow,
-            boundsTop = centerY - blockHeight / 2f - padding * 0.6f - shadow,
-            boundsRight = centerX + blockWidth / 2f + padding + shadow,
-            boundsBottom = centerY + blockHeight / 2f + padding * 0.6f + shadow * 1.2f,
+            outlineLayout = outlineLayout,
+            outlineWidth = outlineWidth,
+            boundsLeft = centerX - blockWidth / 2f - padding - shadow - outlineWidth,
+            boundsTop = centerY - blockHeight / 2f - padding * 0.6f - shadow - outlineWidth,
+            boundsRight = centerX + blockWidth / 2f + padding + shadow + outlineWidth,
+            boundsBottom = centerY + blockHeight / 2f + padding * 0.6f + shadow * 1.2f +
+                outlineWidth,
         )
     }
 
@@ -161,6 +191,12 @@ object TextBitmapRenderer {
                 bgPaint,
             )
         }
+        prepared.outlineLayout?.let { outline ->
+            canvas.save()
+            canvas.translate(-prepared.minLineLeft, 0f)
+            outline.draw(canvas)
+            canvas.restore()
+        }
         canvas.save()
         canvas.translate(-prepared.minLineLeft, 0f)
         prepared.layout.draw(canvas)
@@ -184,6 +220,8 @@ object TextBitmapRenderer {
         val padding: Float,
         val centerX: Float,
         val centerY: Float,
+        val outlineLayout: StaticLayout?,
+        val outlineWidth: Float,
         val boundsLeft: Float,
         val boundsTop: Float,
         val boundsRight: Float,

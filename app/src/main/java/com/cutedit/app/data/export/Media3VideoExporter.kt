@@ -305,7 +305,7 @@ class Media3VideoExporter(private val context: Context) : VideoExporter {
         videoEffects += Presentation.createForWidthAndHeight(
             plan.width,
             plan.height,
-            if (segment.isImage) {
+            if (segment.clip.fillFrame) {
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
             } else {
                 Presentation.LAYOUT_SCALE_TO_FIT
@@ -351,11 +351,23 @@ class Media3VideoExporter(private val context: Context) : VideoExporter {
                 audioProcessors += SpeedChangingAudioProcessor(ConstantSpeedProvider(speed))
             }
             audioProcessors += stereoMixingProcessor()
-            if (segment.clip.volume < 0.999f) {
+            // A clip is cut into segments at text and transition boundaries. Run its fades only on
+            // the first and last segment, otherwise the volume would dip at every caption.
+            val fadeInMs = if (segment.timelineStartMs <= segment.clipStartMs) {
+                segment.clip.audioFadeInMs.coerceIn(0L, segment.durationMs)
+            } else {
+                0L
+            }
+            val fadeOutMs = if (segment.timelineEndMs >= segment.clipEndMs) {
+                segment.clip.audioFadeOutMs.coerceIn(0L, segment.durationMs)
+            } else {
+                0L
+            }
+            if (segment.clip.volume < 0.999f || fadeInMs > 0L || fadeOutMs > 0L) {
                 audioProcessors += GainAudioProcessor(
                     volume = segment.clip.volume,
-                    fadeInMs = 0,
-                    fadeOutMs = 0,
+                    fadeInMs = fadeInMs,
+                    fadeOutMs = fadeOutMs,
                     totalDurationMs = segment.durationMs,
                 )
             }
@@ -408,7 +420,9 @@ class Media3VideoExporter(private val context: Context) : VideoExporter {
             append(overlay.backgroundEnabled).append(':')
             append(overlay.align).append(':')
             append(overlay.xFraction).append(':')
-            append(overlay.yFraction).append(';')
+            append(overlay.yFraction).append(':')
+            append(overlay.outlineEnabled).append(':')
+            append(overlay.outlineColorArgb).append(';')
         }
     }
 

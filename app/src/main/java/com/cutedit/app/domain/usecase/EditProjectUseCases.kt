@@ -154,6 +154,22 @@ class EditProjectUseCases {
     fun deleteTextOverlay(project: Project, overlayId: String): Project =
         project.copy(textOverlays = project.textOverlays.filterNot { it.id == overlayId })
 
+    /** Copies a text layer with the same style, at the same timing, as a new layer on top. */
+    fun duplicateTextOverlay(project: Project, overlayId: String): Project {
+        val overlay = project.textOverlay(overlayId) ?: return project
+        val duration = TimelineCalculator.videoDurationMs(project)
+        if (duration <= 0L) return project
+        val start = overlay.startMs.coerceIn(0L, (duration - 1L).coerceAtLeast(0L))
+        val end = overlay.endMs.coerceIn(start + 100L, maxOf(duration, start + 100L))
+        return project.copy(
+            textOverlays = project.textOverlays + overlay.copy(
+                id = newId(),
+                startMs = start,
+                endMs = end,
+            ),
+        )
+    }
+
     fun addAudioClip(project: Project, asset: MediaAsset, startMs: Long = 0L): Project {
         val duration = asset.durationMs.coerceAtLeast(500L)
         val clip = AudioClip(

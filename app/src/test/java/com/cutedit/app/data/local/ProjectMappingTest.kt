@@ -47,6 +47,10 @@ class ProjectMappingTest {
                 cropRight = 0.15f,
                 cropBottom = 0.2f,
                 transition = Transition(TransitionType.SLIDE, 700L),
+                filterIntensity = 0.6f,
+                fillFrame = true,
+                audioFadeInMs = 250L,
+                audioFadeOutMs = 400L,
             ),
             TestProjects.clip(
                 id = "clip-2",
@@ -74,6 +78,8 @@ class ProjectMappingTest {
                 align = OverlayAlign.START,
                 xFraction = 0.3f,
                 yFraction = 0.65f,
+                outlineEnabled = true,
+                outlineColorArgb = 0xFF5CF5FF.toInt(),
             ),
             TestProjects.text("text-2", startMs = 2_500L, endMs = 3_500L, text = "Second"),
         ),
@@ -146,6 +152,16 @@ class ProjectMappingTest {
         assertEquals(ExportResolution.FULL_HD_1080, loaded.exportSettings.resolution)
         assertEquals(ExportQuality.HIGH, loaded.exportSettings.quality)
         assertNull(loaded.thumbnailPath)
+    }
+
+    @Test
+    fun legacyClipsKeepTheVersionOneFraming() {
+        val entity = TestProjects.clip().toEntity("p", 0)
+        val oldVideo = entity.copy(fillFrame = null)
+        val oldPhoto = entity.copy(fillFrame = null, kind = MediaKind.IMAGE.name)
+
+        assertEquals(false, oldVideo.toDomain().fillFrame)
+        assertEquals(true, oldPhoto.toDomain().fillFrame)
     }
 
     @Test

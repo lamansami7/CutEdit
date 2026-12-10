@@ -20,9 +20,13 @@ data class ExportVideoSegment(
     val alpha: Float = 1f,
     val transition: ExportTransitionFrame? = null,
     val overlays: List<TextOverlay> = emptyList(),
+    /** Where the whole clip starts, so per-clip fades run once instead of once per segment. */
+    val clipStartMs: Long = timelineStartMs,
+    val clipDurationMs: Long = durationMs,
 ) {
     val isImage: Boolean get() = clip.kind == MediaKind.IMAGE
     val timelineEndMs: Long get() = timelineStartMs + durationMs
+    val clipEndMs: Long get() = clipStartMs + clipDurationMs
 }
 
 data class ExportTransitionFrame(
@@ -191,6 +195,8 @@ object ExportPlanBuilder {
                     alpha = alpha,
                     transition = transitionFrame,
                     overlays = overlays,
+                    clipStartMs = placement.startMs,
+                    clipDurationMs = placement.durationMs,
                 )
             }
         }

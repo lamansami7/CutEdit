@@ -91,14 +91,26 @@ synthesised from scratch by `tools/generate_music.py`.
 - Trim video and photo duration; trim audio.
 - Split at the playhead, delete, duplicate, move earlier/later, drag-reorder.
 - Crop (left/top/right/bottom), rotate 90°, volume, mute, speed from 0.25× to 4×.
-- Filter presets: Original, Warm, Cool, Vintage, Cinematic and Black & White.
+- Filter presets: Original, Warm, Cool, Vintage, Cinematic, Black & White, Faded, Golden, Teal and Noir.
+- Filter strength from 0% to 100%, so a grade can be a hint or the whole look.
 - Brightness, contrast and saturation with live preview and reset.
+- Fade in and fade out for a clip's own sound, written into the MP4.
+
+### Canvas
+- Change the project frame from inside the editor: 16:9, 9:16, 1:1, 4:5 or 3:4.
+  Every clip, text layer and music track stays; the preview and the export use the new shape.
+- Per-clip **Fill the frame** switch: crop the edges to cover the canvas, or show the whole picture
+  with bars. Photos start filled; video starts whole.
 
 ### Text
 - Add text at the playhead and edit it in place.
+- One-tap **Title**, **Caption**, **Label** and **Pop** styles.
 - Sans, serif, monospace and display system families; size, colour, alignment.
+- Outline (stroke) with four colours, drawn in the preview and the export alike.
 - Draggable position, optional solid background and background colour.
 - Start/end timing controls and duration slider.
+- Duplicate a styled layer in one tap.
+- **12 one-tap emoji stickers** that behave like text layers: move, time, style and export.
 - Rasterised into the exported MP4 at the exact project resolution.
 
 ### Audio
@@ -159,9 +171,10 @@ Status against the product brief. "Not in this build" means there is no button a
 | Templates | **Done** | 11 editable recipes, real project generation |
 | Safe zones / saved style presets | **Not in this build** | No platform-overlay guides; templates are recipes, not reusable saved presets |
 | Sequential video timeline | **Done** | Trim, split, reorder, duplicate, delete, undo/redo |
-| Filters / colour adjustment | **Done** | 6 presets, brightness/contrast/saturation, reset |
+| Filters / colour adjustment | **Done** | 10 presets with strength, brightness/contrast/saturation, reset |
 | Crop / rotate / volume / speed | **Done** | 90° rotation, four-inset crop, 0.25×–4× |
-| Text layers | **Done** | Styling, position, timing, background |
+| Canvas ratio + frame fill | **Done** | 5 ratios in the editor, per-clip fill or fit |
+| Text layers | **Done** | Styles, outline, duplicate, position, timing, background |
 | Music library + phone audio | **Done** | 28 original tracks, offline preview, fades |
 | Transitions | **Partial** | Dip/fade and incoming transform, no true overlap |
 | Export | **Partial** | Real 720p/1080p H.264 + AAC, size/space checks and in-app result preview; no 4K/HEVC, background export or per-export audio settings |
@@ -173,7 +186,7 @@ Status against the product brief. "Not in this build" means there is no button a
 | Voice-over recorder | **Not in this build** | No microphone pipeline |
 | Keyframes / speed curves | **Not in this build** | No keyframe model or renderer |
 | Masks / chroma key / blend modes | **Not in this build** | No compositing pipeline |
-| Stickers / effect packs | **Not in this build** | No licensed asset pack |
+| Emoji stickers | **Done** | 12 one-tap emoji text layers; no licensed sticker packs |
 | Beat detection / auto montage | **Not in this build** | No audio analysis |
 | Stabilisation / background removal | **Not in this build** | No processor or model |
 | Auto captions / translation / TTS / AI | **Not in this build** | Requires a model or cloud service |
@@ -297,9 +310,10 @@ Then:
 ./gradlew testDebugUnitTest
 ```
 
-**64 tests** across:
+**73 tests** across:
 - timeline placement, duration, source-position mapping, snapping and range overlap;
 - trimming, splitting, duplicating, reordering and transition edge cases;
+- filter strength blending, canvas fill defaults, clip audio fades and text duplication;
 - text, audio and asset editing;
 - export plan boundaries, alpha ramps, short clips, missing media and error messages;
 - Room entity round-trips for every persisted clip/audio/text/export field, including corrupt enum
@@ -309,17 +323,19 @@ Then:
   template composition (clip fitting, filter, transition order, text clamping, music asset);
 - the portrait-export fallback policy (only encoder failures trigger a rotated compatibility retry).
 
-All 64 pass in this build.
+All 73 pass in this build.
 
 ### Instrumented tests
 ```bash
 ./gradlew connectedDebugAndroidTest
 ```
 
-Includes a Room project save/load/delete test and Compose smoke tests for Home, the media picker and
-the full-screen recipe preview (single-fire Use template, and using it again after returning from the
-picker). **14/14 pass** on the Android 14 emulator used for this build. The visual flows listed above were also exercised manually
-on that emulator.
+Includes a Room project save/load/delete test, a real **version 1 → 2 migration** test (rows survive and
+the new columns reproduce the old look), and Compose smoke tests for Home, the media picker and the
+full-screen recipe preview (single-fire Use template, and using it again after returning from the
+picker). **15/15 pass** on the Android 14 emulator used for this build. The Canvas tool, one-tap text
+styles, emoji stickers, filter strength and a 720 × 720 export were also exercised by hand on that
+emulator, and the 1.0.0 debug APK was upgraded in place to this build to prove the migration.
 
 ### Lint
 ```bash
@@ -348,13 +364,13 @@ These are deliberate boundaries, not hidden fake behaviour:
   animate the incoming clip. The audio mix is not crossfaded.
 - **The video track is sequential.** Clips can be trimmed, split, reordered, duplicated and deleted,
   but not freely positioned or stacked as picture-in-picture. Audio and text are overlay tracks.
-- **Photos use crop-to-fill.** Crop/rotate/filter are applied; default framing matches the MP4, but an
-  extreme crop plus rotation can differ slightly because Compose and Media3 transform images in
-  different coordinate spaces. Video is letterboxed to the project frame.
+- **Photos start crop-to-fill, video starts fit.** The Canvas tool changes either per clip. Crop,
+  rotate and filters apply in both cases; an extreme crop plus rotation can differ slightly because
+  Compose and Media3 transform images in different coordinate spaces.
 - **Text overlays use system font families only** (sans, serif, monospace, display), independent of the
-  app's bundled UI fonts: no outline, gradient, animation or per-word styling.
-- **Video clip audio has volume and mute**, but fade envelopes apply to imported audio tracks, not to
-  a video clip's original audio.
+  app's bundled UI fonts: no gradient, animation or per-word styling.
+- **Video clip audio has volume, mute and fade in/out.** Only the source's first audio track is used.
+- **Stickers are emoji text layers**, not licensed artwork or animated stickers.
 - **60 fps does not invent frames.** The final rate is bounded by the source clips and device encoder.
   H.264/AAC is the target; HEVC/AV1 input depends on the phone's decoder.
 - **Settings are dark-only and English-only.** There is no theme switch, language picker, preview-quality

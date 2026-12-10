@@ -9,7 +9,7 @@ import androidx.media3.effect.Crop
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.ScaleAndRotateTransformation
-import com.cutedit.app.domain.model.FilterPreset
+import com.cutedit.app.domain.model.FilterRecipe
 import com.cutedit.app.domain.model.VideoClip
 
 /** Builds the Media3 effect chain used for both live preview and export. */
@@ -40,39 +40,27 @@ object VideoEffectFactory {
         return Crop(left, right, bottom, top)
     }
 
+    /**
+     * Preset grade first, then the manual adjustments, both from the shared [FilterRecipe] so the
+     * on-screen preview applies the same numbers that reach the encoder. A filter strength below
+     * 100% blends every preset value toward neutral.
+     */
     fun colourEffects(clip: VideoClip): List<Effect> {
         val effects = mutableListOf<Effect>()
-        when (clip.filter) {
-            FilterPreset.ORIGINAL -> Unit
-            FilterPreset.WARM -> effects += RgbAdjustment.Builder()
-                .setRedScale(1.10f)
-                .setGreenScale(1.02f)
-                .setBlueScale(0.90f)
-                .build()
-            FilterPreset.COOL -> effects += RgbAdjustment.Builder()
-                .setRedScale(0.90f)
-                .setGreenScale(1.01f)
-                .setBlueScale(1.12f)
-                .build()
-            FilterPreset.VINTAGE -> {
+        val recipe = FilterRecipe.of(clip.filter, clip.filterIntensity)
+        if (!recipe.isNeutral) {
+            if (recipe.redScale != 1f || recipe.greenScale != 1f || recipe.blueScale != 1f) {
                 effects += RgbAdjustment.Builder()
-                    .setRedScale(1.08f)
-                    .setGreenScale(0.98f)
-                    .setBlueScale(0.82f)
+                    .setRedScale(recipe.redScale)
+                    .setGreenScale(recipe.greenScale)
+                    .setBlueScale(recipe.blueScale)
                     .build()
-                effects += HslAdjustment.Builder().adjustSaturation(-25f).build()
             }
-            FilterPreset.CINEMATIC -> {
-                effects += RgbAdjustment.Builder()
-                    .setRedScale(1.04f)
-                    .setGreenScale(0.99f)
-                    .setBlueScale(1.03f)
-                    .build()
-                effects += Contrast(0.18f)
+            if (recipe.saturation != 0f) {
+                effects += HslAdjustment.Builder().adjustSaturation(recipe.saturation).build()
             }
-            FilterPreset.MONOCHROME -> effects += HslAdjustment.Builder()
-                .adjustSaturation(-100f)
-                .build()
+            if (recipe.brightness != 0f) effects += Brightness(recipe.brightness)
+            if (recipe.contrast != 0f) effects += Contrast(recipe.contrast)
         }
         if (clip.brightness != 0f) effects += Brightness(clip.brightness.coerceIn(-1f, 1f))
         if (clip.contrast != 0f) effects += Contrast(clip.contrast.coerceIn(-1f, 1f))

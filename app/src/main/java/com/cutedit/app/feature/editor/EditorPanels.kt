@@ -73,7 +73,9 @@ import com.cutedit.app.domain.model.FilterPreset
 import com.cutedit.app.domain.model.OverlayAlign
 import com.cutedit.app.domain.model.OverlayFont
 import com.cutedit.app.domain.model.Project
+import com.cutedit.app.domain.model.ProjectAspect
 import com.cutedit.app.domain.model.TextOverlay
+import com.cutedit.app.domain.model.TextStylePreset
 import com.cutedit.app.domain.model.TransitionType
 import com.cutedit.app.domain.model.VideoClip
 import com.cutedit.app.domain.music.MusicCatalog
@@ -98,6 +100,18 @@ private val TextBackgroundColors = listOf(
     0xE6FFFFFF.toInt(),
     0xCC06DFF6.toInt(),
     0xCC1B1B21.toInt(),
+)
+
+private val TextOutlineColors = listOf(
+    0xFF101014.toInt(),
+    0xFFFFFFFF.toInt(),
+    0xFF06DFF6.toInt(),
+    0xFFFF5468.toInt(),
+)
+
+private val StickerEmojis = listOf(
+    "\uD83D\uDE02", "\uD83D\uDE0D", "\uD83D\uDD25", "\u2728", "\uD83D\uDCAF", "\uD83C\uDF89",
+    "\uD83D\uDC40", "\uD83D\uDCA5", "\u2B50", "\u2764\uFE0F", "\uD83D\uDE4C", "\uD83D\uDE0E",
 )
 
 @Composable
@@ -136,6 +150,7 @@ fun EditorToolPanel(
                 EditorTool.FILTER -> FilterPanel(clip, viewModel)
                 EditorTool.ADJUST -> AdjustPanel(clip, viewModel)
                 EditorTool.CROP -> CropPanel(clip, viewModel)
+                EditorTool.CANVAS -> CanvasPanel(state, clip, viewModel)
                 EditorTool.TRANSITION -> TransitionPanel(state, clip, viewModel)
                 EditorTool.TEXT -> TextPanel(state, viewModel)
                 EditorTool.AUDIO -> AudioPanel(state, viewModel, onPickAudio, onOpenMusicLibrary)
@@ -155,6 +170,7 @@ private fun PanelHeader(
     val subtitle = when (tool) {
         EditorTool.TEXT -> "Style, position and timing"
         EditorTool.AUDIO -> "Music, voice-over and levels"
+        EditorTool.CANVAS -> "Aspect ratio and frame fill"
         else -> clip?.let { project?.asset(it.assetId)?.displayName } ?: "Select a clip on the timeline"
     }
     Row(
@@ -304,6 +320,23 @@ private fun VolumePanel(clip: VideoClip?, viewModel: EditorViewModel) {
         onChange = { viewModel.toggleMute() },
         note = "The video keeps playing silently in preview and export.",
     )
+    SectionTitle("Fades", "Clip sound")
+    val fadeMax = clip.durationMs.coerceAtLeast(100L) / 1000f
+    ValueSlider(
+        label = "Fade in",
+        valueLabel = formatTimecode(clip.audioFadeInMs),
+        value = clip.audioFadeInMs / 1000f,
+        onValueChange = { viewModel.setClipFadeIn((it * 1000).roundToLong()) },
+        valueRange = 0f..fadeMax,
+    )
+    ValueSlider(
+        label = "Fade out",
+        valueLabel = formatTimecode(clip.audioFadeOutMs),
+        value = clip.audioFadeOutMs / 1000f,
+        onValueChange = { viewModel.setClipFadeOut((it * 1000).roundToLong()) },
+        valueRange = 0f..fadeMax,
+    )
+    InfoNote("Fades smooth the start and end of this clip's own sound. They are written into the exported file.")
 }
 
 @Composable
@@ -328,7 +361,17 @@ private fun FilterPanel(clip: VideoClip?, viewModel: EditorViewModel) {
             )
         }
     }
-    InfoNote("Filters are baked into the exported video. Use Adjust for brightness, contrast and saturation.")
+    if (clip.filter != FilterPreset.ORIGINAL) {
+        ValueSlider(
+            label = "Strength",
+            valueLabel = "${(clip.filterIntensity * 100).roundToInt()}%",
+            value = clip.filterIntensity,
+            onValueChange = viewModel::setFilterIntensity,
+            valueRange = 0f..1f,
+            steps = 19,
+        )
+    }
+    InfoNote("Filters are baked into the exported video. Lower the strength for a softer grade, or use Adjust for brightness, contrast and saturation.")
 }
 
 @Composable
@@ -492,6 +535,8 @@ private fun TextPanel(state: EditorUiState, viewModel: EditorViewModel) {
                 onClick = viewModel::addText,
             )
         }
+        SectionTitle("Stickers", "Tap to add")
+        StickerRow(onPick = viewModel::addSticker)
         if (project.textOverlays.isEmpty()) {
             EmptyPanel("No text yet. Add a title or caption, then drag it on the preview.")
         } else {
@@ -518,6 +563,24 @@ private fun TextPanel(state: EditorUiState, viewModel: EditorViewModel) {
             onClick = viewModel::addText,
         )
     }
+    SectionTitle("One-tap styles")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TextStylePreset.entries.forEach { preset ->
+            ChipPill(
+                label = preset.label,
+                selected = overlay.font == preset.font &&
+                    overlay.fontSizeFraction == preset.sizeFraction,
+                onClick = { viewModel.applyTextStyle(preset) },
+            )
+        }
+    }
+    SectionTitle("Stickers", "Tap to add")
+    StickerRow(onPick = viewModel::addSticker)
     CutEditTextField(
         value = overlay.text,
         onValueChange = viewModel::updateText,
@@ -563,6 +626,19 @@ private fun TextPanel(state: EditorUiState, viewModel: EditorViewModel) {
             onSelect = viewModel::setTextBackgroundColor,
         )
     }
+    SwitchRow(
+        label = "Outline",
+        checked = overlay.outlineEnabled,
+        onChange = viewModel::setTextOutline,
+        note = "A stroke keeps words readable on bright or busy footage.",
+    )
+    if (overlay.outlineEnabled) {
+        ColorRow(
+            colors = TextOutlineColors,
+            selected = overlay.outlineColorArgb,
+            onSelect = viewModel::setTextOutlineColor,
+        )
+    }
     SectionTitle("Position", "Drag on preview")
     ValueSlider(
         label = "Horizontal",
@@ -602,13 +678,21 @@ private fun TextPanel(state: EditorUiState, viewModel: EditorViewModel) {
         },
         valueRange = 0.5f..max(0.51f, maxDuration / 1000f),
     )
-    SecondaryButton(
-        text = "Delete text",
-        icon = Icons.Filled.Delete,
-        contentColor = Danger,
-        modifier = Modifier.fillMaxWidth(),
-        onClick = { viewModel.deleteText(overlay.id) },
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SecondaryButton(
+            text = "Duplicate",
+            icon = CutIcons.Copy,
+            modifier = Modifier.weight(1f),
+            onClick = viewModel::duplicateText,
+        )
+        SecondaryButton(
+            text = "Delete text",
+            icon = Icons.Filled.Delete,
+            contentColor = Danger,
+            modifier = Modifier.weight(1f),
+            onClick = { viewModel.deleteText(overlay.id) },
+        )
+    }
 }
 
 @Composable
@@ -954,6 +1038,10 @@ private fun FilterSwatch(preset: FilterPreset, selected: Boolean, onClick: () ->
         FilterPreset.VINTAGE -> listOf(Color(0xFFD8BC8A), Color(0xFF6E5334))
         FilterPreset.CINEMATIC -> listOf(Color(0xFF1E6B70), Color(0xFFD68A4C))
         FilterPreset.MONOCHROME -> listOf(Color(0xFFEDEDED), Color(0xFF3A3A3A))
+        FilterPreset.FADED -> listOf(Color(0xFFC9C4BE), Color(0xFF7C756D))
+        FilterPreset.GOLDEN -> listOf(Color(0xFFFFD79A), Color(0xFF8F5A22))
+        FilterPreset.TEAL -> listOf(Color(0xFF79E0D6), Color(0xFF1D4E63))
+        FilterPreset.NOIR -> listOf(Color(0xFFF2F2F2), Color(0xFF0A0A0A))
     }
     Column(
         modifier = Modifier
@@ -1092,4 +1180,66 @@ private fun NoClip() {
 private fun percentLabel(value: Float): String {
     val percent = (value * 100).roundToInt()
     return if (percent > 0) "+$percent%" else "$percent%"
+}
+
+@Composable
+private fun StickerRow(onPick: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StickerEmojis.forEach { emoji ->
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceThree)
+                    .clickable { onPick(emoji) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = emoji, fontSize = 20.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CanvasPanel(state: EditorUiState, clip: VideoClip?, viewModel: EditorViewModel) {
+    val project = state.project ?: return
+    SectionTitle("Aspect ratio", project.aspect.label)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ProjectAspect.entries.forEach { aspect ->
+            ChipPill(
+                label = aspect.label,
+                selected = project.aspect == aspect,
+                onClick = { viewModel.setAspect(aspect) },
+            )
+        }
+    }
+    val (width, height) = project.exportSettings.outputSize(project.aspect)
+    InfoNote(
+        "$width × $height with the current export setting. Changing the canvas keeps every clip, " +
+            "text layer and music track, and the export uses the same shape.",
+    )
+    SectionTitle("Frame fill")
+    // The panel can open from the rail with nothing selected; fall back to the clip at the playhead.
+    val targetClip = clip ?: state.playheadPlacement?.clip
+    if (targetClip != null) {
+        SwitchRow(
+            label = "Fill the frame",
+            checked = targetClip.fillFrame,
+            onChange = { viewModel.setFillFrame(it, targetClip.id) },
+            note = "On zooms in until the picture covers the frame. Off shows the whole picture " +
+                "with bars. This clip only.",
+        )
+    } else {
+        InfoNote("Select a clip to choose whether it fills the frame or shows whole.")
+    }
 }

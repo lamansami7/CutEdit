@@ -161,6 +161,8 @@ object TimelineCalculator {
             kind = kind,
             trimStartMs = 0L,
             trimEndMs = duration,
+            // Photos always filled the frame before the toggle existed; keep that look.
+            fillFrame = kind == MediaKind.IMAGE,
         )
     }
 }
