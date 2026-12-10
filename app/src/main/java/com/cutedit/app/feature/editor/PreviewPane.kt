@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -165,6 +166,9 @@ fun PreviewPane(
                         }
                     },
             ) {
+                // A ratio change resizes the frame; a fresh surface is the only reliable way to
+                // make a paused player draw at the new size on every device.
+                key(project.aspect) {
                 when {
                     missing || clip == null -> MissingPreview(message = "Media unavailable")
                     clip.kind == MediaKind.IMAGE -> {
@@ -194,8 +198,19 @@ fun PreviewPane(
                         // PlayerView's own zoom mode is unreliable with Media3's effect pipeline, so
                         // scale the surface here. The factor is the standard cover scale and matches
                         // the exporter's SCALE_TO_FIT_WITH_CROP.
+                        // Rotation and crop change the picture shape before the frame fit, so the
+                        // cover factor must use the same shape the exporter sees.
                         val assetAspect = asset?.let { media ->
-                            if (media.height > 0) media.width.toFloat() / media.height else 1f
+                            var width = media.width.toFloat() *
+                                (1f - clip.cropLeft - clip.cropRight).coerceIn(0.2f, 1f)
+                            var height = media.height.toFloat() *
+                                (1f - clip.cropTop - clip.cropBottom).coerceIn(0.2f, 1f)
+                            if (clip.rotationDegrees % 180 != 0) {
+                                val swap = width
+                                width = height
+                                height = swap
+                            }
+                            if (height > 0f) width / height else 1f
                         } ?: 1f
                         VideoSurface(
                             player = player,
@@ -214,6 +229,7 @@ fun PreviewPane(
                                 },
                         )
                     }
+                }
                 }
             }
 
@@ -293,8 +309,14 @@ fun PreviewPane(
                     PreviewBadge(
                         text = if (clip.kind == MediaKind.IMAGE) "Photo" else "Video",
                     )
-                    if (clip.filter != FilterPreset.ORIGINAL) {
-                        PreviewBadge(text = clip.filter.label)
+                    if (clip.hasAdjustments) {
+                        PreviewBadge(
+                            text = if (clip.filter != FilterPreset.ORIGINAL) {
+                                clip.filter.label
+                            } else {
+                                "Adjusted"
+                            },
+                        )
                     }
                     if (clip.speed != 1f) {
                         PreviewBadge(text = "${formatSpeed(clip.speed)}×")
@@ -577,7 +599,8 @@ private fun imageColorFilter(clip: VideoClip): ColorFilter? {
         touched = true
     }
     fun addBrightness(brightness: Float) = post {
-        val offset = brightness * 100f
+        // Media3's Brightness effect adds the value in 0..1 space.
+        val offset = brightness * 255f
         set(
             floatArrayOf(
                 1f, 0f, 0f, 0f, offset,
@@ -609,9 +632,10 @@ private fun imageColorFilter(clip: VideoClip): ColorFilter? {
     if (recipe.brightness != 0f) addBrightness(recipe.brightness)
     if (recipe.contrast != 0f) addContrast(recipe.contrast)
 
-    if (clip.saturation != 0f) post { setSaturation(1f + clip.saturation) }
+    // Same order and scale as VideoEffectFactory: brightness, contrast, then saturation.
     if (clip.brightness != 0f) addBrightness(clip.brightness)
     if (clip.contrast != 0f) addContrast(clip.contrast)
+    if (clip.saturation != 0f) post { setSaturation(1f + clip.saturation) }
     if (!touched) return null
     return ColorFilter.colorMatrix(ColorMatrix(androidMatrix.array))
 }

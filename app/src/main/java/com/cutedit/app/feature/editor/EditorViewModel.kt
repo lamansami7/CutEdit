@@ -952,7 +952,13 @@ class EditorViewModel(
     fun setAspect(aspect: ProjectAspect) {
         val p = project ?: return
         if (p.aspect == aspect) return
+        if (_uiState.value.isPlaying) pausePlayback()
         mutate(p.copy(aspect = aspect), message = "Canvas ${aspect.label}")
+        // A resized preview surface keeps its old buffer until a new frame is produced, so the
+        // paused picture would sit in a stale rectangle. Load the clip again at once.
+        playbackClipId = null
+        previewPlayer.stopVideo()
+        schedulePreviewSync(forceLoad = true)
     }
 
     /** Crops (fill) or reveals (fit) one clip inside the project frame. */

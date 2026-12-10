@@ -32,6 +32,46 @@ class TextBitmapRendererTest {
     }
 
     @Test
+    fun outlinedTextDrawsBothStrokeAndFillPixels() {
+        val fill = 0xFFFFFFFF.toInt()
+        val stroke = 0xFF06DFF6.toInt()
+        val overlay = TextOverlay(
+            id = "outline",
+            text = "OUTLINE",
+            startMs = 0L,
+            endMs = 3_000L,
+            fontSizeFraction = 0.12f,
+            colorArgb = fill,
+            backgroundEnabled = false,
+            outlineEnabled = true,
+            outlineColorArgb = stroke,
+        )
+
+        val rendered = TextBitmapRenderer.renderTight(listOf(overlay), 720, 1280)
+
+        assertNotNull(rendered)
+        val bitmap = rendered!!.bitmap
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val strokePixels = pixels.count { it == stroke }
+        val fillPixels = pixels.count { it == fill }
+        // Antialiasing blends the stroke edge, so also accept clearly cyan pixels.
+        val cyanPixels = pixels.count { pixel ->
+            val r = (pixel shr 16) and 0xFF
+            val g = (pixel shr 8) and 0xFF
+            val b = pixel and 0xFF
+            (pixel ushr 24) > 0x80 && b > 180 && g > 170 && r < 120
+        }
+        assertTrue(
+            "stroke=$strokePixels cyan=$cyanPixels fill=$fillPixels opaque=" +
+                pixels.count { (it ushr 24) > 0 },
+            strokePixels > 20 || cyanPixels > 20,
+        )
+        assertTrue("fill pixels: $fillPixels", fillPixels > 20)
+        bitmap.recycle()
+    }
+
+    @Test
     fun tightOverlayKeepsOnlyTheCaptionPixels() {
         val overlay = TextOverlay(
             id = "short",

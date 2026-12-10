@@ -333,9 +333,10 @@ All 73 pass in this build.
 Includes a Room project save/load/delete test, a real **version 1 → 2 migration** test (rows survive and
 the new columns reproduce the old look), and Compose smoke tests for Home, the media picker and the
 full-screen recipe preview (single-fire Use template, and using it again after returning from the
-picker). **15/15 pass** on the Android 14 emulator used for this build. The Canvas tool, one-tap text
-styles, emoji stickers, filter strength and a 720 × 720 export were also exercised by hand on that
-emulator, and the 1.0.0 debug APK was upgraded in place to this build to prove the migration.
+picker), plus text rasterisation with an outline stroke. **16/16 pass** on the Android 14 emulator used
+for this build. The Canvas tool, one-tap text styles, emoji stickers, filter strength and a 720 × 720
+export were also exercised by hand on that emulator, and the 1.0.0 debug APK was upgraded in place to
+this build to prove the migration.
 
 ### Lint
 ```bash

@@ -320,7 +320,7 @@ private fun VolumePanel(clip: VideoClip?, viewModel: EditorViewModel) {
         onChange = { viewModel.toggleMute() },
         note = "The video keeps playing silently in preview and export.",
     )
-    SectionTitle("Fades", "Clip sound")
+    SectionTitle("Fades", if (clip.hasAudioFade) "On" else "Off")
     val fadeMax = clip.durationMs.coerceAtLeast(100L) / 1000f
     ValueSlider(
         label = "Fade in",
